@@ -74,16 +74,10 @@ KSRealFile >> differencesOf: lines from: expectedLines [
 KSRealFile >> differencesWhenGenerated [
 	"Generated classes do not know the places of their fields."
 
-	| class |
-	^ [
-		  class := KSClassGenerator new
-			           packageName: self packageName;
-			           prefix: 'KSScratch';
-			           generate: self description.
-		  self
-			  differencesOf: (KSValueDump ofRead: [ class fromFile: self file ]) lines
-			  from: (self expected reject: [ :each | self isPlace: each ]) ] ensure: [
-		  self packageOrganizer packageNamed: self packageName ifPresent: [ :package | package removeFromSystem ] ]
+	^ self withGeneratedClassDo: [ :class |
+			  self
+				  differencesOf: (KSValueDump ofRead: [ class fromFile: self file ]) lines
+				  from: (self expected reject: [ :each | self isPlace: each ]) ]
 ]
 
 { #category : 'comparing' }
@@ -159,4 +153,16 @@ KSRealFile >> source [
 	"Answer the address the file comes from."
 
 	^ source
+]
+
+{ #category : 'comparing' }
+KSRealFile >> withGeneratedClassDo: aBlock [
+	"Give aBlock a class made from my description. The classes are removed afterwards."
+
+	^ [
+		  aBlock value: (KSClassGenerator new
+				   packageName: self packageName;
+				   prefix: 'KSScratch';
+				   generate: self description) ] ensure: [
+		  self packageOrganizer packageNamed: self packageName ifPresent: [ :package | package removeFromSystem ] ]
 ]
