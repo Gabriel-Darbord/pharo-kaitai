@@ -15,7 +15,7 @@ KSOfficialCustomProcess class >> processName [
 	^ 'my_custom_fx'
 ]
 
-{ #category : 'decoding' }
+{ #category : 'processing' }
 KSOfficialCustomProcess >> decode: aByteArray [
 
 	| key |

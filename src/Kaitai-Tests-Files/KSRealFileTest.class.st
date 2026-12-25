@@ -25,7 +25,7 @@ KSRealFileTest >> assertFolder: aName [
 	files do: [ :each | self assertEmpty: (self differencesOf: each) ]
 ]
 
-{ #category : 'running' }
+{ #category : 'accessing' }
 KSRealFileTest >> defaultTimeLimit [
 
 	^ 5 minutes

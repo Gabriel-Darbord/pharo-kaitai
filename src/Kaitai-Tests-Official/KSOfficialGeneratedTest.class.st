@@ -20,7 +20,7 @@ KSOfficialGeneratedTest >> packageName [
 	^ 'Kaitai-Scratch-Official'
 ]
 
-{ #category : 'running' }
+{ #category : 'reading' }
 KSOfficialGeneratedTest >> structFrom: aStream [
 
 	| class |

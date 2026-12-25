@@ -11,7 +11,7 @@ All my own selectors and variables start with `ks`, because the names of the fie
 
 ksField and ksIndex say which field, and which element of it, is being read. An error uses them to tell its path.
 
-A type written by hand, for descriptions with `ks-opaque-types: true`, is a subclass of mine too. It says its name in the class method #ksyId and reads itself in #ksReadFields.
+A type written by hand, for descriptions with `ks-opaque-types: true`, is a subclass of mine too. It says its name in the class method #ksyId, names its fields with their accessors in the class method #ksFields, and reads itself in #ksReadFields.
 "
 Class {
 	#name : 'KSStruct',

@@ -58,7 +58,7 @@ KSInterpretedStruct >> ksFieldNames [
 	^ ksType fieldNames
 ]
 
-{ #category : 'fields' }
+{ #category : 'testing' }
 KSInterpretedStruct >> ksHasRead: aName [
 	"Answer whether the value of a field is there already. That of an instance may still have to be read."
 
@@ -124,7 +124,7 @@ KSInterpretedStruct >> ksRecordsPositions [
 	^ ksBounds isNotNil
 ]
 
-{ #category : 'places' }
+{ #category : 'accessing' }
 KSInterpretedStruct >> ksSpanOf: aName [
 	"Answer the KSSpan of a field, or nil when it was not read from the data."
 
@@ -183,7 +183,7 @@ KSInterpretedStruct >> ksTypeName [
 	^ ksType name
 ]
 
-{ #category : 'fields' }
+{ #category : 'reading' }
 KSInterpretedStruct >> ksValueOf: aField [
 	"Answer the value of a field. An instance is read or computed when it is first asked for."
 

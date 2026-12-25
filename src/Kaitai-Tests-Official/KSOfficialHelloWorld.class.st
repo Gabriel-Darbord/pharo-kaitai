@@ -12,13 +12,13 @@ Class {
 	#tag : 'Support'
 }
 
-{ #category : 'accessing' }
+{ #category : 'description' }
 KSOfficialHelloWorld class >> ksFields [
 
 	^ #( 'one' #one )
 ]
 
-{ #category : 'accessing' }
+{ #category : 'description' }
 KSOfficialHelloWorld class >> ksyId [
 
 	^ 'hello_world'

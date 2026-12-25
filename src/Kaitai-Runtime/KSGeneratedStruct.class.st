@@ -17,7 +17,7 @@ Class {
 	#tag : 'Structures'
 }
 
-{ #category : 'testing' }
+{ #category : 'description' }
 KSGeneratedStruct class >> isOpaqueType [
 	"A description that has a type of mine reads it itself."
 

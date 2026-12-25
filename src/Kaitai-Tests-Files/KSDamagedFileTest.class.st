@@ -23,7 +23,7 @@ KSDamagedFileTest >> assertNoProblemWithReaders: aDictionary [
 	self assertEmpty: problems
 ]
 
-{ #category : 'running' }
+{ #category : 'accessing' }
 KSDamagedFileTest >> defaultTimeLimit [
 
 	^ 10 minutes

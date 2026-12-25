@@ -15,7 +15,7 @@ KSOfficialNoArgumentsProcess class >> processName [
 	^ 'custom_fx_no_args'
 ]
 
-{ #category : 'decoding' }
+{ #category : 'processing' }
 KSOfficialNoArgumentsProcess >> decode: aByteArray [
 
 	^ '_' asByteArray , aByteArray , '_' asByteArray

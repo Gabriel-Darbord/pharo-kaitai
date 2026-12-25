@@ -1,0 +1,15 @@
+SmalltalkCISpec {
+  #loading : [
+    SCIMetacelloLoadSpec {
+      #baseline : 'Kaitai',
+      #directory : 'src',
+      #load : [ 'Files' ],
+      #platforms : [ #pharo ]
+    }
+  ],
+  #testing : {
+    #packages : [
+      'Kaitai-Tests-Files'
+    ]
+  }
+}
