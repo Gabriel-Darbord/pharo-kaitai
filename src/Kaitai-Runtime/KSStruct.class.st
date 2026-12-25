@@ -178,6 +178,18 @@ KSStruct >> ksFieldNames [
 ]
 
 { #category : 'reading' }
+KSStruct >> ksFrom: aStream parent: aParent root: aRoot read: aStruct [
+	"Read a structure that belongs to the field I am reading. The structure is the last argument, so that a generated class can keep it in its variable once its stream is known to be good."
+
+	aStruct
+		ksOwner: self field: ksField index: ksIndex;
+		ksLittleEndian: ksLittleEndian;
+		ksStream: aStream parent: aParent root: aRoot;
+		ksRead.
+	^ aStruct
+]
+
+{ #category : 'reading' }
 KSStruct >> ksGuard: aBlock [
 	"Evaluate a read. An error leaves it as a KSReadError that knows its path and offset, and the session as it was before."
 
@@ -242,6 +254,13 @@ KSStruct >> ksInstance: aName on: aStream at: aPosition do: aBlock [
 						         pass ] ] ifCurtailed: [ aStream position: saved ].
 	aStream position: saved.
 	^ value
+]
+
+{ #category : 'fields' }
+KSStruct >> ksInstanceNames [
+	"Answer the names of my computed fields, in the order of the description."
+
+	^ self class ksInstanceNames
 ]
 
 { #category : 'reading' }
@@ -340,18 +359,6 @@ KSStruct >> ksRead [
 	ksField := nil.
 	ksIndex := nil.
 	session leaveTo: outer depth: depth
-]
-
-{ #category : 'reading' }
-KSStruct >> ksRead: aStruct on: aStream parent: aParent root: aRoot [
-	"Read a structure that belongs to the field I am reading."
-
-	aStruct
-		ksOwner: self field: ksField index: ksIndex;
-		ksLittleEndian: ksLittleEndian;
-		ksStream: aStream parent: aParent root: aRoot;
-		ksRead.
-	^ aStruct
 ]
 
 { #category : 'reading' }

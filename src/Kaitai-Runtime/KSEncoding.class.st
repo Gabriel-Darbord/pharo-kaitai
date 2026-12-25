@@ -69,10 +69,7 @@ KSEncoding class >> named: aName [
 	"Answer an encoding by any of its names, or signal that I do not have it."
 
 	Encodings ifNil: [ Encodings := Dictionary new ].
-	^ Encodings
-		  at: aName
-		  ifAbsent: [
-		  Encodings at: aName put: (self create: ((self canonicalNameOf: aName) ifNil: [ ^ KSUnknownEncodingError signalFor: aName ])) ]
+	^ Encodings at: aName ifAbsentPut: [ self create: ((self canonicalNameOf: aName) ifNil: [ ^ KSUnknownEncodingError signalFor: aName ]) ]
 ]
 
 { #category : 'private' }

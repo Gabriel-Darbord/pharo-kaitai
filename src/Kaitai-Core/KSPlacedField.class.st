@@ -34,13 +34,10 @@ KSPlacedField >> computeIn: aStruct [
 		on: stream
 		at: (position ifNotNil: [ KSOperators present: (position evaluateIn: aStruct) ])
 		do: [
-				aStruct ksRecordsPositions
-					ifFalse: [ self readValueIn: aStruct from: stream ]
-					ifTrue: [
-							reader startsAtByte ifTrue: [ stream align ].
-							aStruct ksStartOf: self on: stream.
-							self readValueIn: aStruct from: stream.
-							aStruct ksEndOf: self on: stream ] ]
+				aStruct ksRecordsPositions ifTrue: [
+						reader startsAtByte ifTrue: [ stream align ].
+						aStruct ksStartOf: self on: stream ].
+				self readValueIn: aStruct from: stream ]
 ]
 
 { #category : 'accessing' }

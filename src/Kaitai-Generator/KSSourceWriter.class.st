@@ -13,7 +13,8 @@ Class {
 	#instVars : [
 		'type',
 		'itemName',
-		'streamName'
+		'streamName',
+		'structVariable'
 	],
 	#category : 'Kaitai-Generator',
 	#package : 'Kaitai-Generator'
@@ -64,6 +65,19 @@ KSSourceWriter >> streamName [
 KSSourceWriter >> streamName: aString [
 
 	streamName := aString
+]
+
+{ #category : 'accessing' }
+KSSourceWriter >> structVariable [
+
+	^ structVariable
+]
+
+{ #category : 'accessing' }
+KSSourceWriter >> structVariable: aString [
+	"Name the variable that takes a structure before its fields are read, so that they can find each other through it. It is nil when there is none."
+
+	structVariable := aString
 ]
 
 { #category : 'visiting expressions' }
@@ -240,17 +254,21 @@ KSSourceWriter >> visitStructReader: aReader [
 					       new.
 					       (self writeBraces: (arguments collect: [ :each | self write: each ])) } ].
 	stream := self writeStreamOf: aReader.
+	structVariable ifNotNil: [
+			new := '({1} := {2})' format: {
+					       structVariable.
+					       new } ].
 	aReader startsTree ifTrue: [
-			^ '(self ksRead: {1} on: {2})' format: {
-					  new.
-					  stream } ].
-	^ '(self ksRead: {1} on: {2} parent: {3} root: {4})' format: {
-			  new.
+			^ '(self ksFrom: {1} read: {2})' format: {
+					  stream.
+					  new } ].
+	^ '(self ksFrom: {1} parent: {2} root: {3} read: {4})' format: {
 			  stream.
 			  (self writeParentOf: aReader).
 			  (aReader isExternal
 				   ifTrue: [ 'nil' ]
-				   ifFalse: [ 'ksRoot' ]) }
+				   ifFalse: [ 'ksRoot' ]).
+			  new }
 ]
 
 { #category : 'visiting readers' }

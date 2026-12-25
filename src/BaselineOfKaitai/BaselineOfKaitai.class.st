@@ -5,6 +5,7 @@ I say what to load.
 - `Core`: the default. It loads descriptions, reads files with them, makes classes, and shows files in the inspector.
 - `Tests`: Core and the tests of the project.
 - `Official`: Core and the tests made from those of Kaitai Struct. They need the files that `scripts/fetch-references.sh` gets.
+- `Files`: Core and the comparison with the official compiler on real files. It needs what `scripts/fetch-real-files.sh` gets.
 
 ```smalltalk
 Metacello new
@@ -32,11 +33,13 @@ BaselineOfKaitai >> baseline: spec [
 				package: 'Kaitai-Inspector' with: [ spec requires: #( 'Kaitai-Core' ) ];
 				package: 'Kaitai-Conformance' with: [ spec requires: #( 'Kaitai-Generator' ) ];
 				package: 'Kaitai-Tests' with: [ spec requires: #( 'Kaitai-Generator' 'Kaitai-Inspector' 'Kaitai-Conformance' ) ];
-				package: 'Kaitai-Tests-Official' with: [ spec requires: #( 'Kaitai-Conformance' ) ].
+				package: 'Kaitai-Tests-Official' with: [ spec requires: #( 'Kaitai-Conformance' ) ];
+				package: 'Kaitai-Tests-Files' with: [ spec requires: #( 'Kaitai-Conformance' 'Kaitai-Tests-Official' ) ].
 			spec
 				group: 'Runtime' with: #( 'Kaitai-Runtime' );
 				group: 'Core' with: #( 'Kaitai-Core' 'Kaitai-Generator' 'Kaitai-Inspector' );
 				group: 'Tests' with: #( 'Core' 'Kaitai-Tests' );
 				group: 'Official' with: #( 'Core' 'Kaitai-Tests-Official' );
+				group: 'Files' with: #( 'Core' 'Kaitai-Tests-Files' );
 				group: 'default' with: #( 'Core' ) ]
 ]

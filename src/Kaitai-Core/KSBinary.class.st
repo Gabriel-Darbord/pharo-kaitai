@@ -55,8 +55,12 @@ KSBinary >> computeTypeIn: aScope [
 					   stream << '`' << operator << '` does not work with ' << leftType label << ' and ' << rightType label ]) ].
 	#( '+' #+ '-' #- '*' #* '/' #divide:by: '%' #modulo:by: ) pairsDo: [ :each :message |
 			each = operator ifTrue: [
-					selector := message.
-					^ KSIntegerType new combinedWith: (leftType combinedWith: rightType) ] ].
+					| result |
+					result := KSIntegerType new combinedWith: (leftType combinedWith: rightType).
+					selector := (operator = '/' and: [ result isIntegerType not ])
+						            ifTrue: [ #divideFloat:by: ]
+						            ifFalse: [ message ].
+					^ result ] ].
 	^ self computeBitsTypeOf: leftType with: rightType
 ]
 

@@ -67,6 +67,13 @@ KSSpan >> firstByte [
 ]
 
 { #category : 'testing' }
+KSSpan >> isComplete [
+	"Answer whether the read reached my end."
+
+	^ stop isNotNil
+]
+
+{ #category : 'testing' }
 KSSpan >> isEmpty [
 
 	^ self stop = start
@@ -84,6 +91,13 @@ KSSpan >> lastByte [
 	"Answer the offset of the byte with my last bit. For an empty field it lies before #firstByte."
 
 	^ self stop - 1 // 8
+]
+
+{ #category : 'accessing' }
+KSSpan >> offsetOfStream [
+	"Answer where the stream I was read from starts in #data. The position 0 of a description is there."
+
+	^ stream offset - stream position
 ]
 
 { #category : 'printing' }

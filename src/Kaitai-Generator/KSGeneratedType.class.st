@@ -185,9 +185,14 @@ KSGeneratedType >> newSelectorFor: aName [
 
 { #category : 'selectors' }
 KSGeneratedType >> readerSelectorFor: aField at: anInteger [
+	"An underscore cannot come from the name of a field, so it keeps my own names apart: #ksReadFields reads all of them."
 
-	aField name ifNil: [ ^ 'ksReadUnnamed' , anInteger printString ].
-	^ 'ksRead' , (selectors at: aField) capitalized
+	| selector |
+	aField name ifNil: [ ^ 'ksReadUnnamed_' , anInteger printString ].
+	selector := 'ksRead' , (selectors at: aField) capitalized.
+	^ selector = #ksReadFields
+		  ifTrue: [ 'ksReadFields_' ]
+		  ifFalse: [ selector ]
 ]
 
 { #category : 'selectors' }
@@ -454,7 +459,8 @@ KSGeneratedType >> writeReadOf: aField into: aVariable on: aStream [
 
 	aField repetition
 		ifNil: [
-				aStream << aVariable << ' := ' << (writer write: aField reader) << '. '.
+				(aField reader isStructReader and: [ writer structVariable isNotNil ]) ifFalse: [ aStream << aVariable << ' := ' ].
+				aStream << (writer write: aField reader) << '. '.
 				writer itemName: aVariable.
 				aField rules do: [ :each | aStream << (writer writeRule: each) << '. ' ].
 				writer itemName: 'ksItem' ]
@@ -468,6 +474,7 @@ KSGeneratedType >> writeSeqField: aField named: aSelector [
 
 	| variable |
 	variable := aField name ifNil: [ 'ksValue' ] ifNotNil: [ selectors at: aField ].
+	(aField name isNotNil and: [ aField repetition isNil ]) ifTrue: [ writer structVariable: variable ].
 	self
 		add: [ :out |
 				out << aSelector << ' '.
@@ -475,7 +482,8 @@ KSGeneratedType >> writeSeqField: aField named: aSelector [
 				out << 'ksField := ' << aField name printString << '. '.
 				aField condition ifNotNil: [ :condition | out << (writer write: condition) << ' ifFalse: [ ^ self ]. ' ].
 				self writeReadOf: aField into: variable on: out ]
-		in: 'reading'
+		in: 'reading'.
+	writer structVariable: nil
 ]
 
 { #category : 'writing' }

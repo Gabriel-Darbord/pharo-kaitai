@@ -77,9 +77,18 @@ KSYamlScalar >> kind [
 	^ text printString truncateWithElipsisTo: 60
 ]
 
+{ #category : 'private' }
+KSYamlScalar >> plainText: aString [
+	"YAML 1.1 has more than one word for a boolean. A member of an enumeration that is written `on` is named `true`, as with the official compiler."
+
+	(#( 'true' 'True' 'TRUE' 'yes' 'Yes' 'YES' 'on' 'On' 'ON' ) includes: aString) ifTrue: [ ^ 'true' ].
+	(#( 'false' 'False' 'FALSE' 'no' 'No' 'NO' 'off' 'Off' 'OFF' ) includes: aString) ifTrue: [ ^ 'false' ].
+	^ aString
+]
+
 { #category : 'accessing' }
 KSYamlScalar >> text [
-	"Answer what is written, without the quotes."
+	"Answer what is written, without the quotes. Every word for a boolean is `true` or `false`."
 
 	^ text
 ]
@@ -87,8 +96,10 @@ KSYamlScalar >> text [
 { #category : 'initialization' }
 KSYamlScalar >> text: aString isPlain: aBoolean [
 
-	text := aString.
-	isPlain := aBoolean
+	isPlain := aBoolean.
+	text := aBoolean
+		        ifTrue: [ self plainText: aString ]
+		        ifFalse: [ aString ]
 ]
 
 { #category : 'accessing' }
@@ -97,8 +108,8 @@ KSYamlScalar >> value [
 
 	isPlain ifFalse: [ ^ text ].
 	self isNull ifTrue: [ ^ nil ].
-	(#( 'true' 'True' 'TRUE' 'yes' 'Yes' 'YES' 'on' 'On' 'ON' ) includes: text) ifTrue: [ ^ true ].
-	(#( 'false' 'False' 'FALSE' 'no' 'No' 'NO' 'off' 'Off' 'OFF' ) includes: text) ifTrue: [ ^ false ].
+	text = 'true' ifTrue: [ ^ true ].
+	text = 'false' ifTrue: [ ^ false ].
 	(text first isDigit or: [ '+-.' includes: text first ]) ifFalse: [ ^ text ].
 	^ self integerValue ifNil: [ self floatValue ifNil: [ text ] ]
 ]

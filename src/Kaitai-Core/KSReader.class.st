@@ -47,6 +47,13 @@ KSReader >> checkIn: aScope naming: aString [
 	
 ]
 
+{ #category : 'testing' }
+KSReader >> isStructReader [
+	"Answer whether I always read a structure of one type."
+
+	^ false
+]
+
 { #category : 'checking' }
 KSReader >> linkIn: aScope [
 	"Find the types and enumerations I name."

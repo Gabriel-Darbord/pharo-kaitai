@@ -119,6 +119,13 @@ KSOperators class >> divide: a by: b [
 	^ a asFloat / b asFloat
 ]
 
+{ #category : 'arithmetic' }
+KSOperators class >> divideFloat: a by: b [
+	"A number whose type is float can still be an integer, as in `is_known ? size : 100.0`."
+
+	^ a asFloat / b asFloat
+]
+
 { #category : 'elements' }
 KSOperators class >> elementOf: aCollection at: anInteger [
 	"Answer an element, counted from 0."

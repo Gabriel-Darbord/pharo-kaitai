@@ -80,6 +80,19 @@ KSReferences class >> library [
 ]
 
 { #category : 'accessing' }
+KSReferences class >> realFiles [
+	"Answer the folder that `scripts/fetch-real-files.sh` makes: real files, their table, and what the official Python runtime reads from them."
+
+	| folder |
+	folder := self directory / 'real'.
+	folder exists ifFalse: [
+			self error:
+				(String streamContents: [ :stream |
+					 stream << 'There is no ' << folder pathString << '. Run scripts/fetch-real-files.sh first.' ]) ].
+	^ folder
+]
+
+{ #category : 'accessing' }
 KSReferences class >> refusedFormat: aName [
 	"Answer a description of the official tests that must be refused."
 

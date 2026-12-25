@@ -15,6 +15,20 @@ KSInterpretedReadingTest >> read: aStream of: aDescription [
 ]
 
 { #category : 'tests' }
+KSInterpretedReadingTest >> testInvalidFieldKeepsItsPlace [
+
+	| error |
+	error := self failureOf: [
+			         self read: #[ 1 2 3 ] with: (self header: 'seq:
+  - {id: head, type: u1}
+  - {id: kind, type: u2, valid: 7}
+') ].
+	self assert: error path equals: 'kind'.
+	self assert: (error topStruct ksSpanOf: 'kind') firstByte equals: 1.
+	self assert: (error topStruct ksSpanOf: 'kind') lastByte equals: 2
+]
+
+{ #category : 'tests' }
 KSInterpretedReadingTest >> testSpans [
 	"The inspector needs the place of every field."
 

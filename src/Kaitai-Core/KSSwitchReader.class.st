@@ -106,10 +106,13 @@ KSSwitchReader >> valueIn: aStruct from: aStream [
 
 	| value reader |
 	value := expression evaluateIn: aStruct.
-	reader := table ifNotNil: [ table at: value ifAbsent: [ default ] ] ifNil: [
-			          (cases detect: [ :each | value = (each expression evaluateIn: aStruct) ] ifNone: [ nil ])
-				          ifNil: [ default ]
-				          ifNotNil: [ :case | case reader ] ].
+	reader := table
+		          ifNotNil: [ table at: value ifAbsent: [ default ] ]
+		          ifNil: [
+		          cases
+			          detect: [ :each | value = (each expression evaluateIn: aStruct) ]
+			          ifFound: [ :case | case reader ]
+			          ifNone: [ default ] ].
 	^ reader ifNil: [ KSReader missing ] ifNotNil: [
 			  reader startsAtByte ifTrue: [ aStream align ].
 			  reader valueIn: aStruct from: aStream ]

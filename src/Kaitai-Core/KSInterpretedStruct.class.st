@@ -79,6 +79,12 @@ KSInterpretedStruct >> ksInstance: aName do: aBlock [
 	^ [ super ksInstance: aName do: aBlock ] ensure: [ ksItem := item ]
 ]
 
+{ #category : 'fields' }
+KSInterpretedStruct >> ksInstanceNames [
+
+	^ ksType instances collect: [ :each | each name ]
+]
+
 { #category : 'reading' }
 KSInterpretedStruct >> ksItem [
 	"Answer `_`: the value a repetition or a rule looks at."
@@ -147,6 +153,17 @@ KSInterpretedStruct >> ksStore: aValue for: aField [
 	ksValues at: aField index put: aValue
 ]
 
+{ #category : 'reading' }
+KSInterpretedStruct >> ksStructInside: aField [
+	"The field has no value yet. When it is a structure and something inside of it asks, answer the part that is there."
+
+	| struct |
+	ksField = aField name ifFalse: [ ^ nil ].
+	struct := ksStream session current.
+	[ struct isNil or: [ struct ksOwner == self ] ] whileFalse: [ struct := struct ksOwner ].
+	^ struct ifNotNil: [ (struct ksOwnerField = aField name and: [ struct ksOwnerIndex isNil ]) ifTrue: [ struct ] ]
+]
+
 { #category : 'printing' }
 KSInterpretedStruct >> ksTitle [
 
@@ -166,14 +183,15 @@ KSInterpretedStruct >> ksTypeName [
 	^ ksType name
 ]
 
-{ #category : 'reading' }
+{ #category : 'fields' }
 KSInterpretedStruct >> ksValueOf: aField [
 	"Answer the value of a field. An instance is read or computed when it is first asked for."
 
 	| value |
 	ksType == aField owner ifFalse: [ ^ super ksValueOf: ((ksType fieldNamed: aField name) ifNil: [ aField ]) ].
 	value := ksValues at: aField index.
-	(value isNil and: [ aField isInstance ]) ifFalse: [ ^ value ].
+	value ifNotNil: [ ^ value ].
+	aField isInstance ifFalse: [ ^ ksField ifNotNil: [ self ksStructInside: aField ] ].
 	self ksInstance: aField name do: [ [ aField computeIn: self ] ifCurtailed: [ ksValues at: aField index put: nil ] ].
 	^ ksValues at: aField index
 ]

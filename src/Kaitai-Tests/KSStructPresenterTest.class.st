@@ -102,5 +102,5 @@ KSStructPresenterTest >> testInspectorShowsTheFields [
 
 	self assert: (KSStruct >> #inspectionFields: hasPragmaNamed: #inspectorPresentationOrder:title:).
 	self openOn: #[ 1 2 3 4 5 ].
-	self assert: (presenter tree roots collect: [ :each | each name ]) asArray equals: #( 'head' 'items' 'rest' )
+	self assert: (presenter tree roots collect: [ :each | each name ] as: Array) equals: #( 'head' 'items' 'rest' )
 ]

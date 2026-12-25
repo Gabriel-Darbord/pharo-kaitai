@@ -114,6 +114,20 @@ instances:
 	self assert: error path equals: 'part'
 ]
 
+{ #category : 'tests' }
+KSReadingTest >> testDivisionThatMayHaveAFloat [
+	"The type of the division is known before the data is read, so it cannot depend on the data."
+
+	| description |
+	description := self header: 'seq:
+  - {id: kind, type: u1}
+instances:
+  half: {value: ''(kind == 0 ? 3 : 1.5) / 2''}
+'.
+	self assert: ((self read: #[ 0 ] with: description) at: 'half') equals: 1.5.
+	self assert: ((self read: #[ 1 ] with: description) at: 'half') equals: 0.75
+]
+
 { #category : 'tests - limits' }
 KSReadingTest >> testEndlessRecursionIsStopped [
 
@@ -156,6 +170,19 @@ KSReadingTest >> testFailureKeepsWhatWasRead [
 	self assert: error path equals: 'items[1]'.
 	self assert: error offset equals: 3.
 	self assert: (error topStruct valueAt: 'head') equals: 7
+]
+
+{ #category : 'tests' }
+KSReadingTest >> testFieldNamedFields [
+	"The name must not clash with a method of the runtime."
+
+	| struct |
+	struct := self read: #[ 1 2 3 ] with: (self header: 'seq:
+  - {id: fields, type: u1}
+  - {id: stream, type: u1}
+  - {id: class, type: u1}
+').
+	self assert: (#( 'fields' 'stream' 'class' ) collect: [ :each | struct at: each ]) equals: #( 1 2 3 )
 ]
 
 { #category : 'tests - numbers' }
@@ -202,6 +229,19 @@ instances:
 	self assert: (struct valueAt: 'near') equals: 2.
 	self assert: struct ksStream position equals: 2.
 	self assert: (self failureOf: [ struct valueAt: 'far' ]) path equals: 'far'
+]
+
+{ #category : 'tests' }
+KSReadingTest >> testMemberNamedOn [
+	"YAML 1.1 reads `on` and `off` as booleans, and so does the official compiler."
+
+	| struct |
+	struct := self read: #[ 1 ] with: (self header: 'seq:
+  - {id: state, type: u1, enum: state}
+enums:
+  state: {0: off, 1: on}
+').
+	self assert: (struct at: 'state') name equals: 'true'
 ]
 
 { #category : 'tests - bytes' }
@@ -265,6 +305,42 @@ KSReadingTest >> testRepeatUntil [
 ').
 	self assert: (struct valueAt: 'items') equals: #( 1 2 0 ).
 	self assert: (struct valueAt: 'rest') equals: #( 9 )
+]
+
+{ #category : 'tests' }
+KSReadingTest >> testStructureIsSeenWhileItIsRead [
+
+	| struct |
+	struct := self read: #[ 2 8 9 ] with: (self header: 'seq:
+  - {id: tag, type: tag}
+types:
+  tag:
+    seq:
+      - {id: len, type: u1}
+      - {id: body, type: body}
+  body:
+    seq:
+      - {id: data, size: _root.tag.len}
+').
+	self assert: (struct valueAt: 'tag.body.data') equals: #[ 8 9 ]
+]
+
+{ #category : 'tests' }
+KSReadingTest >> testStructureWithoutItsBytesIsNotKept [
+
+	| error |
+	error := self failureOf: [
+			         self read: #[ 7 1 ] with: (self header: 'seq:
+  - {id: head, type: u1}
+  - {id: body, type: body, size: 5}
+types:
+  body:
+    seq:
+      - {id: data, type: u1}
+') ].
+	self assert: error path equals: 'body'.
+	self assert: (error topStruct valueAt: 'head') equals: 7.
+	self assert: (error topStruct at: 'body') isNil
 ]
 
 { #category : 'tests - structures' }

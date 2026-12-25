@@ -104,6 +104,12 @@ KSStructReader >> isExternal [
 	^ isExternal
 ]
 
+{ #category : 'testing' }
+KSStructReader >> isStructReader [
+
+	^ true
+]
+
 { #category : 'checking' }
 KSStructReader >> linkIn: aScope [
 
@@ -198,15 +204,15 @@ KSStructReader >> valueIn: aStruct from: aStream [
 				          ifNotNil: [ aStream streamOnUnpacked: (process bytesFrom: (frame bytesIn: aStruct from: aStream) in: aStruct) ] ].
 	isExternal ifTrue: [
 			^ aStruct
-				  ksRead: child
-				  on: stream
+				  ksFrom: stream
 				  parent: nil
-				  root: (self startsTree ifTrue: [ child ]) ].
+				  root: (self startsTree ifTrue: [ child ])
+				  read: child ].
 	^ aStruct
-		  ksRead: child
-		  on: stream
+		  ksFrom: stream
 		  parent: (self parentIn: aStruct)
 		  root: aStruct ksRoot
+		  read: child
 ]
 
 { #category : 'accessing' }

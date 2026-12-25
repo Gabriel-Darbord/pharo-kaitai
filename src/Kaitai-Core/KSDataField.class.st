@@ -85,11 +85,10 @@ KSDataField >> readIn: aStruct from: aStream [
 	"Read my value from the current place of a stream, and store it."
 
 	condition ifNotNil: [ (condition evaluateIn: aStruct) ifFalse: [ ^ aStruct ksStore: nil for: self ] ].
-	aStruct ksRecordsPositions ifFalse: [ ^ self readValueIn: aStruct from: aStream ].
-	reader startsAtByte ifTrue: [ aStream align ].
-	aStruct ksStartOf: self on: aStream.
-	self readValueIn: aStruct from: aStream.
-	aStruct ksEndOf: self on: aStream
+	aStruct ksRecordsPositions ifTrue: [
+			reader startsAtByte ifTrue: [ aStream align ].
+			aStruct ksStartOf: self on: aStream ].
+	self readValueIn: aStruct from: aStream
 ]
 
 { #category : 'reading' }
@@ -100,6 +99,7 @@ KSDataField >> readValueIn: aStruct from: aStream [
 	value := reader valueIn: aStruct from: aStream.
 	value == KSReader missing ifTrue: [ value := nil ].
 	aStruct ksStore: value for: self.
+	aStruct ksRecordsPositions ifTrue: [ aStruct ksEndOf: self on: aStream ].
 	rules ifNotEmpty: [ self check: value in: aStruct ]
 ]
 
@@ -112,7 +112,8 @@ KSDataField >> readValuesIn: aStruct from: aStream [
 	aStruct ksStore: values for: self.
 	repetition readElementsOf: self in: aStruct from: aStream.
 	aStruct ksIndex: nil.
-	aStruct ksStore: values asArray for: self
+	aStruct ksStore: values asArray for: self.
+	aStruct ksRecordsPositions ifTrue: [ aStruct ksEndOf: self on: aStream ]
 ]
 
 { #category : 'accessing' }
