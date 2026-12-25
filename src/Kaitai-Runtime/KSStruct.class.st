@@ -195,6 +195,13 @@ KSStruct >> ksGuard: aBlock [
 	^ value
 ]
 
+{ #category : 'testing' }
+KSStruct >> ksHasRead: aName [
+	"Answer whether the value of a field is there already. That of an instance may still have to be read."
+
+	^ true
+]
+
 { #category : 'reading' }
 KSStruct >> ksIndex [
 	"Answer `_index`: which element of a repeated field is being read, from 0."
@@ -377,6 +384,13 @@ KSStruct >> ksSegment: aName at: anIndex [
 			  out << aName << $[.
 			  out print: anIndex.
 			  out << $] ]
+]
+
+{ #category : 'accessing' }
+KSStruct >> ksSpanOf: aName [
+	"Answer the place of a field in the data, or nil when it is not known. Only the interpreter keeps the places."
+
+	^ nil
 ]
 
 { #category : 'structure' }

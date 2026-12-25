@@ -35,6 +35,12 @@ KSGeneratedStruct >> ksElement: anInteger on: aStream do: aBlock [
 	^ value
 ]
 
+{ #category : 'testing' }
+KSGeneratedStruct >> ksHasRead: aName [
+
+	^ (self instVarNamed: (self class ksSelectors at: aName)) isNotNil
+]
+
 { #category : 'reading' }
 KSGeneratedStruct >> ksRead: aStruct on: aStream [
 	"Read a structure whose type is the top-level type of another description, or is written in Pharo. It has no parent and is its own root."
