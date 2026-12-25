@@ -100,6 +100,19 @@ KSFieldNodeTest >> testNodeOfAnUnpackedByte [
 ]
 
 { #category : 'tests' }
+KSFieldNodeTest >> testStructureWithInstancesOnly [
+	"No field has a place before it is asked for, as in the description of ext2."
+
+	| root |
+	root := KSFieldNode for: ((KSDescription fromString: 'meta: {id: a}
+instances:
+  x: {pos: 1, type: u1}') readBytes: #[ 1 2 ]).
+	self assert: root keepsPlaces.
+	self assert: root data equals: #[ 1 2 ].
+	self assert: root children first placeText equals: '0x1, 1 byte'
+]
+
+{ #category : 'tests' }
 KSFieldNodeTest >> testStructureWithoutPlaces [
 	"The structures of generated classes do not know where their fields are."
 

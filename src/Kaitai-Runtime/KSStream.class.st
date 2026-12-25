@@ -71,13 +71,13 @@ KSStream class >> onFile: aFileReference [
 
 { #category : 'private' }
 KSStream >> advance: anInteger [
-	"Move over a number of bytes, and answer the index before the first of them."
+	"Move over a number of bytes, and answer the index before the first of them. No byte at all can be read everywhere, also behind my end."
 
 	| first |
 	self align.
 	anInteger < 0 ifTrue: [
 		^ self fail: (String streamContents: [ :stream | stream << 'the size ' << anInteger printString << ' is negative' ]) ].
-	limit - position < anInteger ifTrue: [ ^ self failNeeding: anInteger ].
+	(anInteger > 0 and: [ limit - position < anInteger ]) ifTrue: [ ^ self failNeeding: anInteger ].
 	first := position.
 	position := first + anInteger.
 	^ first
@@ -165,8 +165,7 @@ KSStream >> findTerminator: aTerminator include: include consume: consume eosErr
 						  requested: aTerminator size available: 0;
 						  placeInStream: self;
 						  signal ].
-			position := position max: limit.
-			^ limit ].
+			^ position := position max: limit ].
 	position := consume
 		            ifTrue: [ index + aTerminator size ]
 		            ifFalse: [ index ].
@@ -306,7 +305,7 @@ KSStream >> readBytes: anInteger [
 
 	| first |
 	first := self advance: anInteger.
-	^ bytes copyFrom: first + 1 to: first + anInteger
+	^ self copyFrom: first to: position
 ]
 
 { #category : 'reading bytes' }

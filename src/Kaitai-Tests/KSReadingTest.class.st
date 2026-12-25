@@ -185,6 +185,33 @@ KSReadingTest >> testFieldNamedFields [
 	self assert: (#( 'fields' 'stream' 'class' ) collect: [ :each | struct at: each ]) equals: #( 1 2 3 )
 ]
 
+{ #category : 'tests' }
+KSReadingTest >> testFieldsNamedAsTheRuntime [
+	"A field may have the name of a variable that a structure or a generated method uses."
+
+	| struct names |
+	struct := self read: #[ 1 2 3 4 5 ] with: (self header: 'seq:
+  - {id: ks_key, type: u1}
+  - id: choice
+    type:
+      switch-on: ks_key + 1
+      cases:
+        1: u1
+        ks_key + 1: u2
+').
+	self assert: (struct valueAt: 'choice') equals: 16r0203.
+	names := KSStruct allInstVarNames , #( ksItem ksNumber ksKey ksSource ksReadFields ksFieldNames ).
+	struct := self read: (ByteArray withAll: (1 to: names size + 2)) with: (self header: (String streamContents: [ :out |
+					            out << 'seq:'.
+					            names do: [ :each |
+							            out << '
+  - {id: ' << (self underscored: each) << ', type: u1}' ].
+					            out << '
+  - {id: last, type: u1, repeat: eos, valid: {expr: _ > ks_item}}' ])).
+	names withIndexDo: [ :each :index | self assert: (struct valueAt: (self underscored: each)) equals: index ].
+	self assert: (struct valueAt: 'last') size equals: 2
+]
+
 { #category : 'tests - numbers' }
 KSReadingTest >> testFloatsInBothOrders [
 
@@ -195,6 +222,43 @@ KSReadingTest >> testFloatsInBothOrders [
 ').
 	self assert: (struct valueAt: 'a') equals: 1.5.
 	self assert: (struct valueAt: 'b') equals: -2.5
+]
+
+{ #category : 'tests - structures' }
+KSReadingTest >> testInstanceWithoutAPlaceInAnotherStream [
+
+	| struct |
+	struct := self read: (ByteArray withAll: (10 to: 19)) with: (self header: 'seq:
+  - {id: part, type: part, size: 3}
+  - {id: next, type: u1}
+instances:
+  second: {io: part._io, type: u1}
+  third: {io: part._io, type: u1}
+types:
+  part:
+    seq:
+      - {id: first, type: u1}
+').
+	self assert: (struct valueAt: 'second') equals: 11.
+	self assert: (struct valueAt: 'third') equals: 12.
+	self assert: (struct valueAt: 'next') equals: 13
+]
+
+{ #category : 'tests - structures' }
+KSReadingTest >> testInstanceWithoutAPlaceMovesTheStream [
+	"Such an instance takes its bytes from between the fields. The values are those of the official compiler."
+
+	| struct |
+	struct := self read: #[ 9 2 3 4 5 6 ] with: (self header: 'seq:
+  - {id: a, type: u1}
+  - {id: b, type: u1, repeat: expr, repeat-expr: len}
+  - {id: c, type: u1}
+instances:
+  len: {type: u1}
+').
+	self assert: (struct valueAt: 'len') equals: 2.
+	self assert: (struct valueAt: 'b') asArray equals: #( 3 4 ).
+	self assert: (struct valueAt: 'c') equals: 5
 ]
 
 { #category : 'tests - numbers' }
@@ -242,6 +306,33 @@ enums:
   state: {0: off, 1: on}
 ').
 	self assert: (struct at: 'state') name equals: 'true'
+]
+
+{ #category : 'tests - bytes' }
+KSReadingTest >> testNoBytesBehindTheEnd [
+	"Nothing can be read from everywhere. Only a byte that is needed is missing."
+
+	| struct |
+	struct := self read: #[ 100 0 ] with: (self header: 'seq:
+  - {id: place, type: u1}
+  - {id: len, type: u1}
+instances:
+  bytes: {pos: place, size: len}
+  rest: {pos: place, size-eos: true}
+  text: {pos: place, type: strz, encoding: ASCII, eos-error: false}
+  part: {pos: place, size: len, type: part}
+  open: {pos: place, terminator: 0, eos-error: false, type: part}
+  parts: {pos: place, type: part, repeat: eos}
+  one: {pos: place, size: len + 1}
+types:
+  part:
+    seq:
+      - {id: all, size-eos: true}
+').
+	#( 'bytes' 'rest' 'part.all' 'open.all' ) do: [ :each | self assert: (struct valueAt: each) equals: #[  ] ].
+	self assert: (struct valueAt: 'text') equals: ''.
+	self assertEmpty: (struct valueAt: 'parts').
+	self assert: (self failureOf: [ struct valueAt: 'one' ]) class equals: KSEndOfStreamError
 ]
 
 { #category : 'tests - bytes' }
@@ -293,6 +384,57 @@ types:
 	self assert: (struct valueAt: 'mid.leaf.sum') equals: 43.
 	self assert: (struct valueAt: 'mid') ksParent identicalTo: struct.
 	self assert: (struct valueAt: 'mid.leaf') ksRoot identicalTo: struct
+]
+
+{ #category : 'tests - numbers' }
+KSReadingTest >> testRemainderOfFloats [
+	"The answers are those of Python. A number that is not finite has a remainder that is not a number."
+
+	| description remainder |
+	description := self header: 'seq:
+  - {id: a, type: f8}
+  - {id: b, type: f8}
+instances:
+  rest: {value: a % b}
+'.
+	remainder := [ :a :b |
+		             (self
+			              read: (ByteArray streamContents: [ :out |
+						               {
+							               a.
+							               b } do: [ :each |
+								               1 to: 2 do: [ :index |
+										               (each asFloat basicAt: index) asByteArray in: [ :word |
+												               out nextPutAll: (ByteArray new: 4 - word size).
+												               out nextPutAll: word ] ] ] ])
+			              with: description) valueAt: 'rest' ].
+	{
+		{ 5.5. -2. -0.5 }.
+		{ -5.5. 2. 0.5 }.
+		{ 1. 0.1. 0.09999999999999995 }.
+		{
+			3.
+			Float infinity.
+			3.0 }.
+		{
+			-3.
+			Float infinity.
+			Float infinity }.
+		{
+			-3.
+			Float infinity negated.
+			-3.0 } } do: [ :each | self assert: (remainder value: each first value: each second) equals: each third ].
+	{
+		{
+			Float nan.
+			3 }.
+		{
+			Float infinity.
+			3 }.
+		{
+			3.
+			Float nan } } do: [ :each | self assert: (remainder value: each first value: each second) isNaN ].
+	self assert: (self failureOf: [ remainder value: Float infinity value: 0 ]) problem equals: 'division by zero'
 ]
 
 { #category : 'tests - repetitions' }
@@ -358,6 +500,28 @@ types:
 	self assert: error class equals: KSEndOfStreamError.
 	self assert: error path equals: 'box.n'.
 	self assert: error offset equals: 0
+]
+
+{ #category : 'tests' }
+KSReadingTest >> testSubstringWithBoundsFromTheData [
+
+	| substring |
+	substring := [ :from :to |
+		             (self
+			              read: {
+					              from.
+					              to } asByteArray , 'abc' asByteArray
+			              with: (self header: 'seq:
+  - {id: from, type: u1}
+  - {id: until, type: u1}
+  - {id: text, type: str, size: 3, encoding: ASCII}
+instances:
+  part: {value: ''text.substring(from, until)''}
+')) valueAt: 'part' ].
+	self assert: (substring value: 1 value: 2) equals: 'b'.
+	self assert: (substring value: 1 value: 9) equals: 'bc'.
+	#( #( 2 1 ) #( 9 2 ) #( 5 10 ) #( 3 0 ) #( 3 3 ) ) do: [ :each |
+		self assert: (substring value: each first value: each second) equals: '' ]
 ]
 
 { #category : 'tests - structures' }
@@ -443,4 +607,14 @@ KSReadingTest >> testValidation [
 	error := self failureOf: [ self read: #[ 4 ] with: source ].
 	self assert: error class equals: KSValidationGreaterThanError.
 	self assert: error path equals: 'version'
+]
+
+{ #category : 'private' }
+KSReadingTest >> underscored: aName [
+	"Answer `ks_little_endian` for `ksLittleEndian`."
+
+	^ String streamContents: [ :out |
+			  aName do: [ :each |
+					  each isUppercase ifTrue: [ out << $_ ].
+					  out << each asLowercase ] ]
 ]

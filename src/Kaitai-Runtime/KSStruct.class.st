@@ -240,7 +240,7 @@ KSStruct >> ksInstance: aName do: aBlock [
 
 { #category : 'reading' }
 KSStruct >> ksInstance: aName on: aStream at: aPosition do: aBlock [
-	"Answer the value of a computed field read at a place in a stream, and put the stream back. aPosition is nil for the current place."
+	"Answer the value of a computed field read from a stream. With a place, the stream is put back afterwards. Without one, aPosition is nil: the field is read where the stream is and moves it, as a field of the sequence does."
 
 	| saved value |
 	saved := aStream position.
@@ -252,7 +252,7 @@ KSStruct >> ksInstance: aName on: aStream at: aPosition do: aBlock [
 					         error
 						         placeInStream: aStream;
 						         pass ] ] ifCurtailed: [ aStream position: saved ].
-	aStream position: saved.
+	aPosition ifNotNil: [ aStream position: saved ].
 	^ value
 ]
 
@@ -374,6 +374,13 @@ KSStruct >> ksReadFrom: aStream [
 
 	self ksStream: aStream parent: nil root: self.
 	self ksGuard: [ self ksRead ]
+]
+
+{ #category : 'places' }
+KSStruct >> ksRecordsPositions [
+	"Answer whether I know the place of my fields."
+
+	^ false
 ]
 
 { #category : 'structure' }

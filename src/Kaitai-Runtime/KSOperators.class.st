@@ -243,7 +243,22 @@ KSOperators class >> minimumOf: aCollection [
 KSOperators class >> modulo: a by: b [
 	"The result has the sign of b."
 
-	^ a \\ b
+	^ (a isInteger and: [ b isInteger ])
+		  ifTrue: [ a \\ b ]
+		  ifFalse: [ self moduloFloat: a asFloat by: b asFloat ]
+]
+
+{ #category : 'private' }
+KSOperators class >> moduloFloat: a by: b [
+	"Answer the exact remainder. The one of Pharo goes through a rounded quotient, and fails when that is not a finite number."
+
+	b isZero ifTrue: [ ^ KSEvaluationError signal: 'division by zero' ].
+	(a isNaN or: [ a isInfinite or: [ b isNaN ] ]) ifTrue: [ ^ Float nan ].
+	b isInfinite ifTrue: [
+			^ (a isZero or: [ a sign = b sign ])
+				  ifTrue: [ a ]
+				  ifFalse: [ b ] ].
+	^ (a asTrueFraction \\ b asTrueFraction) asFloat
 ]
 
 { #category : 'private' }
@@ -284,12 +299,16 @@ KSOperators class >> sizeOf: anObject [
 
 { #category : 'texts' }
 KSOperators class >> substringOf: aString from: start to: end [
-	"Answer the characters from start, counted from 0, up to but without end. Characters behind the end of the text are left out."
+	"Answer the characters from start, counted from 0, up to but without end. Characters behind the end of the text are left out, so the answer is empty when start is not before end."
 
+	| last |
 	(start < 0 or: [ end < 0 ]) ifTrue: [
 			^ KSEvaluationError signal:
 				  (String streamContents: [ :stream | stream << 'a substring from ' << start printString << ' to ' << end printString ]) ].
-	^ aString copyFrom: start + 1 to: (end min: (self sizeOf: aString))
+	last := end min: (self sizeOf: aString).
+	^ start < last
+		  ifTrue: [ aString copyFrom: start + 1 to: last ]
+		  ifFalse: [ '' ]
 ]
 
 { #category : 'texts' }

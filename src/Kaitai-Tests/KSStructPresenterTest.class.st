@@ -104,3 +104,16 @@ KSStructPresenterTest >> testInspectorShowsTheFields [
 	self openOn: #[ 1 2 3 4 5 ].
 	self assert: (presenter tree roots collect: [ :each | each name ] as: Array) equals: #( 'head' 'items' 'rest' )
 ]
+
+{ #category : 'tests' }
+KSStructPresenterTest >> testStructureWithInstancesOnly [
+
+	presenter := KSStructPresenter on: ((KSDescription fromString: 'meta: {id: sample}
+instances:
+  far: {pos: 1, type: u1}
+') readBytes: #[ 1 2 ]).
+	presenter open.
+	self assert: presenter bytes text equals: presenter page text.
+	presenter tree selectPath: #( 1 ).
+	self assert: (presenter page offsetAt: presenter bytes selectionInterval first) equals: 1
+]

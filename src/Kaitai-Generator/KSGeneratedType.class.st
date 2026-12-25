@@ -132,10 +132,27 @@ KSGeneratedType >> formatted: aSource [
 	^ (OCParser parseMethod: aSource) formattedCode
 ]
 
+{ #category : 'selectors' }
+KSGeneratedType >> freeNameFor: aString [
+	"The variables and messages of my own code start with `ks`, so no field may have such a name. A word behind it would not help: `ksOwnerField` is one of them."
+
+	(self isOwnName: aString) ifTrue: [ ^ 'field' , aString capitalized ].
+	^ (self isReserved: aString)
+		  ifTrue: [ aString , 'Field' ]
+		  ifFalse: [ aString ]
+]
+
 { #category : 'accessing' }
 KSGeneratedType >> generator [
 
 	^ generator
+]
+
+{ #category : 'selectors' }
+KSGeneratedType >> isOwnName: aString [
+	"Answer whether a name looks like those of KSStruct and of the methods I write, such as `ksStream`."
+
+	^ aString size > 2 and: [ (aString beginsWith: 'ks') and: [ (aString at: 3) isUppercase ] ]
 ]
 
 { #category : 'selectors' }
@@ -173,8 +190,7 @@ KSGeneratedType >> namedFields [
 KSGeneratedType >> newSelectorFor: aName [
 
 	| base selector count |
-	base := self camelCase: aName.
-	(self isReserved: base) ifTrue: [ base := base , 'Field' ].
+	base := self freeNameFor: (self camelCase: aName).
 	selector := base.
 	count := 1.
 	[ selectors includes: selector ] whileTrue: [

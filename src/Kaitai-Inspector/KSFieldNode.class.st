@@ -141,9 +141,9 @@ KSFieldNode >> isStruct [
 
 { #category : 'accessing' }
 KSFieldNode >> keepsPlaces [
-	"Answer whether the fields of my structure know their place."
+	"Answer whether the fields of my structure know their place. Those that nobody asked for yet have none so far."
 
-	^ self isStruct and: [ value ksFieldNames anySatisfy: [ :each | (value ksSpanOf: each) isNotNil ] ]
+	^ self isStruct and: [ value ksRecordsPositions ]
 ]
 
 { #category : 'accessing' }

@@ -1,5 +1,5 @@
 "
-I am an instance that is read from the data at a position, when it is asked for.
+I am an instance that is read from the data when it is asked for: at a position, or where the stream is when the description gives none.
 "
 Class {
 	#name : 'KSPlacedField',
@@ -24,7 +24,7 @@ KSPlacedField >> checkIn: aScope [
 
 { #category : 'reading' }
 KSPlacedField >> computeIn: aStruct [
-	"Read my value where it lies, and put the stream back."
+	"Read my value where it lies. A position puts the stream back afterwards; without one, I am read where the stream is, and move it."
 
 	| stream |
 	condition ifNotNil: [ (condition evaluateIn: aStruct) ifFalse: [ ^ aStruct ksStore: nil for: self ] ].

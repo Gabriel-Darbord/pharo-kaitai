@@ -24,8 +24,9 @@ image ihdr width
 
 A field has an accessor in camel case: `color_type` becomes `colorType`. When
 the name already means something in Pharo, the accessor ends with `Field`, as in
-`classField`. `at:` and `valueAt:` take the names of the description, as for an
-interpreted structure.
+`classField`. Names that start with `ks` belong to this library, so `ks_key`
+becomes `fieldKsKey`. `at:` and `valueAt:` take the names of the description, as
+for an interpreted structure.
 
 ## Which one to use
 
