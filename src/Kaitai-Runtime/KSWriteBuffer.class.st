@@ -13,7 +13,8 @@ Class {
 		'extent',
 		'limit',
 		'budget',
-		'source'
+		'source',
+		'pending'
 	],
 	#category : 'Kaitai-Runtime-Writing',
 	#package : 'Kaitai-Runtime',
@@ -74,6 +75,12 @@ KSWriteBuffer >> check: count [
 ]
 
 { #category : 'writing' }
+KSWriteBuffer >> completeWith: block [
+
+	(pending ifNil: [ pending := OrderedCollection new ]) add: block
+]
+
+{ #category : 'writing' }
 KSWriteBuffer >> cursor [
 
 	^ cursor
@@ -90,6 +97,9 @@ KSWriteBuffer >> differsFrom: start [
 KSWriteBuffer >> finish: originalEnd [
 
 	| length |
+	pending ifNotNil: [
+			pending do: [ :block | block value ].
+			pending := nil ].
 	length := limit ifNil: [ extent ].
 	(limit isNil and: [ originalEnd = self position ]) ifTrue: [ length := length max: source size ].
 	self reserve: length.
@@ -129,6 +139,12 @@ KSWriteBuffer >> integer: value signed: signed width: width [
 	(value isInteger and: [ value between: lower and: lower + (1 bitShift: width) - 1 ]) ifFalse: [
 		self error: 'integer out of range' ].
 	^ value bitAnd: (1 bitShift: width) - 1
+]
+
+{ #category : 'writing' }
+KSWriteBuffer >> limit [
+
+	^ limit
 ]
 
 { #category : 'writing' }

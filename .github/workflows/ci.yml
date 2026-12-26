@@ -35,10 +35,11 @@ jobs:
       - uses: hpi-swa/setup-smalltalkCI@bd371622e26479466c994aa017a562df71b26957 # 1.6.4
         with:
           smalltalk-image: ${{ matrix.smalltalk }}
-      - name: Get the official tests and the library of formats
-        run: scripts/fetch-references.sh
+      - name: Build and run the pinned Python writer
+        run: scripts/fetch-writer.sh
       - run: smalltalkci -s ${{ matrix.smalltalk }}
         shell: bash
+      - run: python3 -I scripts/check-writer.py
 
   # The official compiler and its Python runtime read real files, and Pharo
   # must read the same. Then come the damaged files and the planted faults.
@@ -55,8 +56,11 @@ jobs:
           smalltalk-image: Pharo64-14
       - name: Read the files with the official compiler
         run: scripts/fetch-real-files.sh
+      - run: scripts/fetch-writer.sh
+      - run: python3 -I scripts/cross-write.py
       - run: smalltalkci -s Pharo64-14 .smalltalk.files.ston
         shell: bash
+      - run: python3 -I scripts/cross-write.py check
 
   # The one check to require: it passes when every job above passed, or was
   # skipped because the change touches nothing it checks.

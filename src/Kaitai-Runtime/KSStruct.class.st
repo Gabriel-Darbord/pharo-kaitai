@@ -481,6 +481,7 @@ KSStruct >> ksInstance: aName do: aBlock [
 	"Answer the value of a computed field. This happens at any time, also while another field of mine is being read."
 
 	| field index value |
+	(self ksDisabled: aName) ifTrue: [ ^ nil ].
 	field := ksField.
 	index := ksIndex.
 	ksField := aName.
@@ -582,7 +583,7 @@ KSStruct >> ksKeepPart [
 { #category : 'writing' }
 KSStruct >> ksLayout [
 
-	^ self subclassResponsibility
+	KSError signal: 'This type has no write layout. Regenerate the class or supply its layout.'
 ]
 
 { #category : 'reading' }
@@ -734,9 +735,8 @@ KSStruct >> ksRoot [
 KSStruct >> ksRootFor: reader child: child [
 
 	(reader at: #external) ifFalse: [ ^ ksRoot ].
-	^ (reader at: #root)
-		  ifTrue: [ child ]
-		  ifFalse: [ nil ]
+	(reader at: #root) ifTrue: [ ^ child ].
+	^ nil
 ]
 
 { #category : 'private' }

@@ -13,6 +13,93 @@ instance is a separate field and can refer to an earlier stream. Opaque types
 need a layout and custom processors need an inverse. Text needs one of the
 encodings that the reader supports.
 
+## Change a field
+
+```smalltalk
+| description original copy |
+description := KSDescription fromString: 'meta: {id: header}
+seq:
+ - {id: code, type: u2be}'.
+original := description readBytes: #[0 7 42].
+copy := original ksEditCopy.
+copy at: 'code' put: 513.
+copy ksBytes  "#[2 1 42]"
+```
+
+`ksEditCopy` rereads the original input of a top-level record. Make the copy
+before editing. Use `at:put:` on the record that owns the field. This clears
+cached computations and unassigned parse instances throughout the tree.
+Replace a collection as a whole or edit one of its records. Direct changes
+to a returned collection or byte array bypass invalidation. Do not change
+the source byte array while the record uses it.
+
+## Build a variable-length record
+
+```smalltalk
+| description record body issue |
+description := KSDescription fromString: 'meta: {id: message}
+seq:
+ - {id: payload, type: part}
+types:
+ part:
+  seq:
+   - {id: length, type: u1}
+   - {id: text, type: str, encoding: UTF-8, size: length}'.
+record := description build: (Dictionary newFrom: {
+    'payload' -> (Dictionary newFrom: { 'length' -> 1. 'text' -> 'café' }) }).
+issue := [ record ksCheck ] on: KSConsistencyError do: [ :error | error ].
+issue path.      "'payload.text'"
+issue location.  "'message/types/part/seq/1'"
+body := record at: 'payload'.
+body at: 'length' put: (body at: 'text') utf8Encoded size.
+record ksBytes  "#[5 99 97 102 195 169]"
+```
+
+Use `build:arguments:` for top-level parameters. Supply a dictionary for
+a nested record. The selected case determines its type. The writer checks
+its parent, root and arguments. Replace that dictionary when a change to
+a discriminator or parameter selects a different record. Clear a field
+that no longer applies with `at:put:` and `nil`. Use a `KSEnumValue`
+for a known member. Unknown enum integers can pass unless validation
+requires a member.
+
+## Choose a destination
+
+- `record ksCheck` runs the whole write in memory, including a reread.
+  `KSConsistencyError` gives the field path, the zero-based index for an
+  element, the description path and the reason.
+- `record ksBytes` returns the checked byte array. `ksBytesOfSize:` gives
+  the output stream a fixed length. Use it when the end of the stream
+  determines a length. Short values for an exact size are errors.
+- `record ksWriteOn: stream` writes to a binary stream that answers
+  `position`. The caller closes it. A short transfer signals
+  `KSDestinationError`. A prefix can already be in the stream.
+- `record ksWriteFile: 'message.bin'` writes and closes a temporary sibling
+  before renaming it over the destination. If the file store cannot replace
+  an existing file in one rename, the operation fails. It never deletes
+  the old file first. Both transfers answer the number of bytes.
+
+## Places and limits
+
+A parse instance read from a file is a lazy view of the input. Assign the
+instance or edit a field inside it to request a write. In a new record,
+supply each active parse instance or call `ksDisable:` with its name.
+Two writes to the same bits must agree. Value instances have no bytes.
+
+Gaps and unused bits retain the source at the same offsets. Without a source
+they are zero. When the sequence ends at its original offset, the writer
+also keeps the unmodelled tail. If that offset changes, the output ends at
+the last write unless a size was given. Model any tail that must move.
+An unmodified compressed field can keep its bytes only after the writer
+checks that they decompress to its newly encoded contents. A different
+compressed length can require an explicit change to a size field.
+
+The writer allows 256 nested records, one million values per repetition
+and 64 MiB of buffer capacity across the write, including substreams.
+It checks offsets and sizes before growing a buffer. Text is limited to
+16,777,216 characters. A custom processor must supply `encode:` as the
+inverse of `decode:`.
+
 ## Reference writer
 
 Run `scripts/fetch-writer.sh` with Java 17 and Python 3. It builds the

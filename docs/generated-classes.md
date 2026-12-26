@@ -52,3 +52,28 @@ The generator replaces the methods that it has made, and removes those that it
 no longer makes. It does not replace a class that it has not made: it signals
 an error. To add methods of your own, write them as extensions in another
 package. They are kept.
+
+## Build and write with the runtime alone
+
+Generate again to add the write layouts to older classes. The generator emits
+methods for the checked expressions. It stores no description text for later
+evaluation. Both paths use the same writer. Use the original field names with
+`at:put:` and dictionaries for nested values.
+
+```smalltalk
+| class record |
+class := KSClassGenerator new
+    packageName: 'MyProgram-Formats';
+    prefix: 'My';
+    generate: (KSDescription fromString: 'meta: {id: counter}
+seq:
+ - {id: item_count, type: u2le}').
+record := class ksBuild: (Dictionary newFrom: { 'item_count' -> 4 }).
+record at: 'item_count' put: 5.
+record ksBytes  "#[5 0]"
+```
+
+Ask `class ksWriteContract` to see the inputs and limitations of the
+reachable types. Only generation needs Core. The last three lines also work with the generated
+class `MyCounter` and Runtime alone. See [Writing](writing.md) for parameters,
+errors and file replacement.

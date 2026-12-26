@@ -27,7 +27,8 @@ Class {
 		'position',
 		'bits',
 		'bitCount',
-		'session'
+		'session',
+		'writingSize'
 	],
 	#category : 'Kaitai-Runtime-Streams',
 	#package : 'Kaitai-Runtime',
@@ -95,7 +96,7 @@ KSStream >> align [
 { #category : 'testing' }
 KSStream >> atEnd [
 
-	^ bitCount = 0 and: [ position >= limit ]
+	^ bitCount = 0 and: [ self position >= self size ]
 ]
 
 { #category : 'positioning' }
@@ -129,11 +130,13 @@ KSStream >> copyFrom: first to: end [
 { #category : 'writing' }
 KSStream >> duringWrite: block [
 
-	| saved count pending |
+	| saved count pending previousSize |
+	previousSize := writingSize.
 	saved := position.
 	count := bitCount.
 	pending := bits.
 	^ block ensure: [
+			  writingSize := previousSize.
 			  position := saved.
 			  bitCount := count.
 			  bits := pending ]
@@ -489,7 +492,7 @@ KSStream >> readU8le [
 KSStream >> remaining [
 	"Answer how many bytes there are up to my end."
 
-	^ limit - position max: 0
+	^ self size - self position max: 0
 ]
 
 { #category : 'accessing' }
@@ -519,7 +522,7 @@ KSStream >> signed: anInteger bits: width [
 { #category : 'accessing' }
 KSStream >> size [
 
-	^ limit - start
+	^ writingSize ifNil: [ limit - start ]
 ]
 
 { #category : 'private' }
@@ -608,4 +611,11 @@ KSStream >> writingAtBit: offset [
 	position := start + (offset + 7 // 8).
 	bitCount := 8 * (position - start) - offset.
 	bits := 0
+]
+
+{ #category : 'writing' }
+KSStream >> writingSize: size [
+	"Keep actual byte access bounded by limit while expressions see the destination size."
+
+	writingSize := size
 ]

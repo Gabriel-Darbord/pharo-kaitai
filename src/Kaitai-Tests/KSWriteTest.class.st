@@ -115,6 +115,41 @@ instances:
 ]
 
 { #category : 'tests' }
+KSWriteTest >> testDisabledInstance [
+
+	| record |
+	record := (KSDescription fromString: 'meta: {id: places}
+instances:
+ sample: {pos: 0, type: u1}') readBytes: #[ 7 ].
+	self assert: (record at: 'sample') equals: 7.
+	record ksDisable: 'sample'.
+	self assert: (record at: 'sample') isNil.
+	self assert: record ksBytes equals: #[ 7 ]
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testEarlierProcessedStream [
+
+	| description record |
+	description := KSDescription fromString: 'meta: {id: framed}
+seq:
+ - {id: data, type: part, size: 3, process: xor(255)}
+types:
+ part:
+  seq:
+   - {id: code, type: u1}
+instances:
+ last:
+  io: data._io
+  pos: 2
+  type: u1'.
+	record := description readBytes: #[ 254 91 252 ].
+	self assert: (record at: 'last') equals: 3.
+	record at: 'last' put: 5.
+	self assert: record ksBytes equals: #[ 254 91 250 ]
+]
+
+{ #category : 'tests' }
 KSWriteTest >> testEdit [
 
 	self both: [ :fresh :parsed |
@@ -133,6 +168,20 @@ KSWriteTest >> testEdit [
 					self assert: (each at: 'total') equals: 6.
 					self should: [ each at: 'total' put: 7 ] raise: KSConsistencyError ].
 			self assert: (parsed at: 'total') equals: 3 ]
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testExplicitSize [
+
+	| record |
+	record := (KSDescription fromString: 'meta: {id: sized}
+seq:
+ - {id: code, type: u1}
+ - {id: rest, size: _io.size - _io.pos}') build: (Dictionary newFrom: {
+				           ('code' -> 7).
+				           ('rest' -> #[ 8 9 ]) }).
+	self assert: (record ksBytesOfSize: 3) equals: #[ 7 8 9 ].
+	self assert: record ksStream atEnd
 ]
 
 { #category : 'tests' }
@@ -160,6 +209,15 @@ KSWriteTest >> testFile [
 		record at: 'n' put: 0.
 		self should: [ record ksWriteFile: file ] raise: KSConsistencyError.
 		self assert: (file binaryReadStreamDo: [ :s | s upToEnd ]) equals: #[ 1 2 ] ] ensure: [ file ensureDelete ]
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testGeneratedContract [
+
+	self both: [ :fresh :parsed |
+			fresh ksIsFresh ifTrue: [
+					(fresh isKindOf: KSGeneratedStruct) ifTrue: [
+						self assert: fresh class ksWriteContract fields equals: self sample writeContract fields ] ] ]
 ]
 
 { #category : 'tests' }
@@ -224,6 +282,38 @@ KSWriteTest >> testShortDestination [
 	self assert: stream position equals: 1.
 	record at: 'n' put: 5.
 	self should: [ record ksWriteOn: stream ] raise: KSConsistencyError
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testSwitchAndParameterChanges [
+
+	| record description |
+	description := KSDescription fromString: 'meta: {id: switcher}
+seq:
+ - {id: kind, type: u1}
+ - {id: n, type: u1}
+ - id: payload
+   type:
+    switch-on: kind
+    cases:
+     1: part(n)
+     2: other
+types:
+ part:
+  params:
+   - {id: size, type: u1}
+  seq:
+   - {id: data, size: size}
+ other:
+  seq:
+   - {id: data, type: u1}'.
+	record := description readBytes: #[ 1 1 4 ].
+	record at: 'n' put: 2.
+	self should: [ record ksBytes ] raise: KSConsistencyError.
+	record at: 'kind' put: 2.
+	self should: [ record ksBytes ] raise: KSConsistencyError.
+	record at: 'payload' put: (Dictionary newFrom: { ('data' -> 9) }).
+	self assert: record ksBytes equals: #[ 2 2 9 ]
 ]
 
 { #category : 'tests' }

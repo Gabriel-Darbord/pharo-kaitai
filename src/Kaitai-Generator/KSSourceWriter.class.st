@@ -401,7 +401,7 @@ KSSourceWriter >> writeLayout: value [
 	"Only checked syntax trees, generated class names and quoted literals enter the method."
 
 	value isDictionary ifTrue: [ ^ self writeMap: value ].
-	value isArray ifTrue: [ ^ self writeBraces: (value collect: [ :each | self writeLayout: each ]) ].
+	value isArray ifTrue: [ ^ type layoutArray: (value collect: [ :each | self writeLayout: each ]) ].
 	(value isKindOf: KSExpression) ifTrue: [ ^ '[:ksItem | {1}]' format: { (self write: value) } ].
 	(value isKindOf: KSRule) ifTrue: [ ^ '[:ksItem | {1}]' format: { (self writeRule: value) } ].
 	(value isKindOf: KSTypeSpec) ifTrue: [ ^ (type generator typeFor: value) className ].
@@ -413,13 +413,10 @@ KSSourceWriter >> writeLayout: value [
 { #category : 'writing' }
 KSSourceWriter >> writeMap: map [
 
-	| pairs |
-	pairs := OrderedCollection new.
-	map keys sorted do: [ :key |
-			pairs
-				add: key printString;
-				add: (self writeLayout: (map at: key)) ].
-	^ '(KSWriteContract map: {1})' format: { (self writeBraces: pairs) }
+	^ String streamContents: [ :out |
+			  out << '(KSWriteContract newMap '.
+			  map keys sorted do: [ :key | out << 'at: ' << key printString << ' put: ' << (self writeLayout: (map at: key)) << '; ' ].
+			  out << 'yourself)' ]
 ]
 
 { #category : 'private' }

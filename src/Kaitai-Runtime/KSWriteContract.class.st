@@ -16,12 +16,15 @@ Class {
 }
 
 { #category : 'building' }
-KSWriteContract class >> map: pairs [
+KSWriteContract class >> concatenate: parts [
 
-	| map |
-	map := Dictionary new.
-	pairs pairsDo: [ :key :value | map at: key put: value ].
-	^ map
+	^ Array streamContents: [ :out | parts do: [ :part | out nextPutAll: part ] ]
+]
+
+{ #category : 'building' }
+KSWriteContract class >> newMap [
+
+	^ Dictionary new
 ]
 
 { #category : 'accessing' }
@@ -32,6 +35,26 @@ KSWriteContract >> addFields: layouts [
 			location := field at: #location.
 			fields at: location put: (self requirementFor: field).
 			field at: #reader ifPresent: [ :reader | self inspectReader: reader at: location ] ]
+]
+
+{ #category : 'building' }
+KSWriteContract >> addType: class seen: seen [
+
+	| layout |
+	(seen includes: class) ifTrue: [ ^ self ].
+	seen add: class.
+	layout := class new ksLayout.
+	self addFields: layout.
+	layout do: [ :field | field at: #reader ifPresent: [ :reader | self addTypesFrom: reader seen: seen ] ]
+]
+
+{ #category : 'building' }
+KSWriteContract >> addTypesFrom: reader seen: seen [
+
+	reader at: #type ifPresent: [ :type | type ifNotNil: [ self addType: type seen: seen ] ].
+	reader at: #cases ifPresent: [ :cases |
+			cases do: [ :pair | self addTypesFrom: pair last seen: seen ].
+			(reader at: #default) ifNotNil: [ :default | self addTypesFrom: default seen: seen ] ]
 ]
 
 { #category : 'accessing' }
