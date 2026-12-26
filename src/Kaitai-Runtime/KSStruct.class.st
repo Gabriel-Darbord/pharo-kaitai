@@ -226,6 +226,30 @@ KSStruct >> ksBuild: values arguments: arguments [
 ]
 
 { #category : 'writing' }
+KSStruct >> ksByteOrder [
+
+	^ ksLittleEndian
+]
+
+{ #category : 'writing' }
+KSStruct >> ksBytes [
+
+	^ self ksBytesOfSize: nil
+]
+
+{ #category : 'writing' }
+KSStruct >> ksBytesOfSize: length [
+
+	^ [ KSWriter new bytesOf: self size: length ]
+		  on: Error
+		  do: [ :error |
+				  (error isKindOf: KSConsistencyError) ifTrue: [ error pass ].
+				  KSConsistencyError new
+					  path: self ksPath location: self ksTypeName reason: error description;
+					  signal ]
+]
+
+{ #category : 'writing' }
 KSStruct >> ksChanged [
 
 	| node |
@@ -234,6 +258,12 @@ KSStruct >> ksChanged [
 			node ksOwner ksKeepInstance: node ksOwnerField.
 			node := node ksOwner ].
 	node ksInvalidate: IdentitySet new
+]
+
+{ #category : 'writing' }
+KSStruct >> ksCheck [
+
+	self ksBytes
 ]
 
 { #category : 'writing' }
@@ -297,7 +327,7 @@ KSStruct >> ksElement: value field: field depth: depth [
 			^ value ].
 	reader := self ksSelected: (field at: #reader).
 	type := reader at: #type ifAbsent: [ self ksReject: 'expected a scalar' at: field ].
-	child := type newStruct.
+	child := (type ifNil: [ KSStruct named: (reader at: #opaque) ]) newStruct.
 	child
 		ksOwner: self field: ksField index: ksIndex;
 		ksStream: ((reader includesKey: #size)

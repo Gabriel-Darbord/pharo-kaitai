@@ -126,6 +126,19 @@ KSStream >> copyFrom: first to: end [
 		  ifFalse: [ #[  ] ]
 ]
 
+{ #category : 'writing' }
+KSStream >> duringWrite: block [
+
+	| saved count pending |
+	saved := position.
+	count := bitCount.
+	pending := bits.
+	^ block ensure: [
+			  position := saved.
+			  bitCount := count.
+			  bits := pending ]
+]
+
 { #category : 'private' }
 KSStream >> endFrom: first to: end strip: aByte upTo: aTerminator include: aBoolean [
 	"Answer where the content of a field of fixed size ends. The pad bytes go first, then the terminator is looked for."
@@ -587,4 +600,12 @@ KSStream >> wordLeAt: index [
 
 	^ ((bytes at: index + 4) bitShift: 24) + ((bytes at: index + 3) bitShift: 16) + ((bytes at: index + 2) bitShift: 8)
 	  + (bytes at: index + 1)
+]
+
+{ #category : 'writing' }
+KSStream >> writingAtBit: offset [
+
+	position := start + (offset + 7 // 8).
+	bitCount := 8 * (position - start) - offset.
+	bits := 0
 ]

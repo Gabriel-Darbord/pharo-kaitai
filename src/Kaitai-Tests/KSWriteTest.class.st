@@ -41,6 +41,61 @@ instances:
 ]
 
 { #category : 'tests' }
+KSWriteTest >> testBitOrderAndGaps [
+
+	| record |
+	record := (KSDescription fromString: 'meta: {id: flags}
+seq:
+ - {id: a, type: b3le}
+ - {id: b, type: u1}
+ - {id: c, type: b3be}') readBytes: #[ 248 0 31 44 ].
+	record
+		at: 'a' put: 5;
+		at: 'c' put: 6.
+	self assert: record ksBytes equals: #[ 253 0 223 44 ]
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testBothWriters [
+
+	self both: [ :fresh :parsed |
+			self assert: fresh ksBytes equals: #[ 1 2 ].
+			(parsed valueAt: 'items[0]') at: 'x' put: 9.
+			self assert: parsed ksBytes equals: #[ 1 9 99 ].
+			(parsed valueAt: 'items[0]') at: 'x' put: 256.
+			self should: [ parsed ksCheck ] raise: KSConsistencyError withExceptionDo: [ :e |
+					self assert: e path equals: 'items[0].x'.
+					self assert: e location equals: 'pack/types/part/seq/0' ] ]
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testChangedCount [
+
+	self both: [ :fresh :parsed |
+			fresh at: 'n' put: 2.
+			self should: [ fresh ksBytes ] raise: KSConsistencyError.
+			parsed at: 'items' put: #(  ).
+			self should: [ parsed ksBytes ] raise: KSConsistencyError ]
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testConflict [
+
+	| record |
+	record := (KSDescription fromString: 'meta: {id: overlap}
+seq:
+ - {id: data, type: u2be}
+instances:
+ lo: {pos: 1, type: u1}') readBytes: #[ 4 5 ].
+	record at: 'lo' put: 5.
+	self assert: record ksBytes equals: #[ 4 5 ].
+	record at: 'lo' put: 9.
+	self should: [ record ksBytes ] raise: KSConsistencyError withExceptionDo: [ :e |
+			self assert: e path equals: 'lo'.
+			self assert: (e reason includesSubstring: 'conflicting') ]
+]
+
+{ #category : 'tests' }
 KSWriteTest >> testContract [
 
 	| contract |
@@ -78,6 +133,44 @@ KSWriteTest >> testEdit [
 					self assert: (each at: 'total') equals: 6.
 					self should: [ each at: 'total' put: 7 ] raise: KSConsistencyError ].
 			self assert: (parsed at: 'total') equals: 3 ]
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testInverse [
+
+	| record |
+	record := (KSDescription fromString: 'meta: {id: packet}
+seq:
+ - {id: msg, type: payload, size: 3, process: xor(255)}
+types:
+ payload:
+  seq:
+   - {id: text, type: str, encoding: UTF-8, size-eos: true}') readBytes: #[ 158 157 156 ].
+	(record at: 'msg') at: 'text' put: 'xyz'.
+	self assert: record ksBytes equals: #[ 135 134 133 ]
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testLimits [
+
+	| record |
+	record := (KSDescription fromString: 'meta: {id: enormous}
+instances:
+ end: {pos: 1000000000, type: u1}') build: (Dictionary newFrom: { ('end' -> 1) }).
+	self should: [ record ksCheck ] raise: KSConsistencyError
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testMissingInverse [
+
+	| record |
+	record := (KSDescription fromString: 'meta: {id: transformed}
+seq:
+ - {id: msg, size: 2, process: missing}') build: (Dictionary newFrom: { ('msg' -> #[ 1 2 ]) }).
+	self
+		should: [ record ksBytes ]
+		raise: KSConsistencyError
+		withExceptionDo: [ :e | self assert: (e reason includesSubstring: 'no inverse') ]
 ]
 
 { #category : 'tests' }

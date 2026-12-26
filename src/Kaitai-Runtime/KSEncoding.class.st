@@ -103,6 +103,12 @@ KSEncoding >> decode: aByteArray [
 	^ self subclassResponsibility
 ]
 
+{ #category : 'encoding' }
+KSEncoding >> encode: text [
+
+	^ self subclassResponsibility
+]
+
 { #category : 'private' }
 KSEncoding >> failAt: anInteger [
 

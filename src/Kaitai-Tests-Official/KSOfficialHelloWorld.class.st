@@ -24,6 +24,22 @@ KSOfficialHelloWorld class >> ksyId [
 	^ 'hello_world'
 ]
 
+{ #category : 'writing' }
+KSOfficialHelloWorld >> ksLayout [
+
+	^ { (Dictionary newFrom: {
+			   (#kind -> #sequence).
+			   (#name -> 'one').
+			   (#location -> 'hello_world/seq/0').
+			   (#condition -> nil).
+			   (#rules -> #(  )).
+			   (#reader -> (Dictionary newFrom: {
+					     (#kind -> #number).
+					     (#format -> $U).
+					     (#width -> 8).
+					     (#big -> true) })) }) }
+]
+
 { #category : 'reading' }
 KSOfficialHelloWorld >> ksReadFields [
 

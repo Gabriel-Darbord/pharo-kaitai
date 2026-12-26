@@ -117,6 +117,21 @@ KSUnicodeEncoding >> decodeWords: aByteArray [
 							   at: index) ] ]
 ]
 
+{ #category : 'encoding' }
+KSUnicodeEncoding >> encode: text [
+
+	name = 'UTF-8' ifTrue: [ ^ text utf8Encoded ].
+	^ ByteArray streamContents: [ :out |
+			  text do: [ :char |
+					  | code |
+					  code := char asInteger.
+					  (self unitSize = 2 and: [ code > 65535 ]) ifTrue: [
+							  code := code - 65536.
+							  self writeUnit: 16rD800 + (code bitShift: -10) on: out.
+							  code := 16rDC00 + (code bitAnd: 1023) ].
+					  self writeUnit: code on: out ] ]
+]
+
 { #category : 'private' }
 KSUnicodeEncoding >> lengthFor: aByte at: index [
 	"Answer how many bytes the character that starts with aByte takes."
@@ -147,4 +162,13 @@ KSUnicodeEncoding >> unitOf: aByteArray at: index [
 KSUnicodeEncoding >> unitSize [
 
 	^ unitSize
+]
+
+{ #category : 'encoding' }
+KSUnicodeEncoding >> writeUnit: code on: out [
+
+	1 to: self unitSize do: [ :index |
+			out nextPut: (code byteAt: ((name endsWith: 'LE')
+						  ifTrue: [ index ]
+						  ifFalse: [ self unitSize - index + 1 ])) ]
 ]

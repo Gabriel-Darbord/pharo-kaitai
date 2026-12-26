@@ -138,6 +138,7 @@ KSWriteLayout >> visitStructReader: reader [
 			          (#root -> reader startsTree).
 			          (#noParent -> reader hasNoParent).
 			          (#parent -> reader parentExpression) }.
+	reader spec ifNil: [ result at: #opaque put: reader typeName printString ].
 	self frameOf: reader into: result.
 	^ result
 ]

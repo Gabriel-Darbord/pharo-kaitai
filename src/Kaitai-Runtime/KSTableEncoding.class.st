@@ -61,6 +61,18 @@ KSTableEncoding >> decode: aByteArray [
 			  out nextPut: (Character value: ((table at: byte + 1) ifNil: [ ^ self failAt: index ])) ] ]
 ]
 
+{ #category : 'encoding' }
+KSTableEncoding >> encode: text [
+
+	^ text
+		  collect: [ :char |
+				  | index |
+				  index := table indexOf: char asInteger.
+				  index = 0 ifTrue: [ self error: 'unrepresentable character in ' , name ].
+				  index - 1 ]
+		  as: ByteArray
+]
+
 { #category : 'initialization' }
 KSTableEncoding >> setName: aString [
 
