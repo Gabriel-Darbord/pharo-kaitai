@@ -7,7 +7,8 @@ Class {
 	#name : 'KSWritePreview',
 	#superclass : 'KSWriter',
 	#instVars : [
-		'fields'
+		'fields',
+		'before'
 	],
 	#category : 'Kaitai-Inspector',
 	#package : 'Kaitai-Inspector'
@@ -38,6 +39,18 @@ KSWritePreview >> changesFrom: original to: output on: out [
 ]
 
 { #category : 'writing' }
+KSWritePreview >> field: field value: value of: struct on: buffer [
+
+	super
+		field: field
+		value: value
+		of: struct
+		on: buffer.
+	((field includesKey: #repeat) and: [ fields size < 256 and: [ self shortened: value at: struct ksPath ] ]) ifTrue: [
+		fields add: struct ksPath ]
+]
+
+{ #category : 'writing' }
 KSWritePreview >> hex: byte [
 
 	^ byte ifNil: [ '--' ] ifNotNil: [ byte printPaddedWith: $0 to: 2 base: 16 ]
@@ -53,7 +66,19 @@ KSWritePreview >> item: item field: field of: struct on: buffer [
 		field: field
 		of: struct
 		on: buffer.
-	(fields size < 256 and: [ buffer changes ~= start ]) ifTrue: [ fields add: struct ksPath ]
+	(fields size < 256 and: [ buffer changes ~= start or: [ self shortened: item at: struct ksPath ] ]) ifTrue: [
+		fields add: struct ksPath ]
+]
+
+{ #category : 'writing' }
+KSWritePreview >> shortened: item at: path [
+
+	| old |
+	(before isNil or: [ item isCollection not ]) ifTrue: [ ^ false ].
+	old := [ before valueAt: path ]
+		       on: Error
+		       do: [ :ignored | ^ false ].
+	^ old isCollection and: [ old size > item size ]
 ]
 
 { #category : 'writing' }
@@ -61,8 +86,11 @@ KSWritePreview >> textFor: record [
 
 	| original output |
 	fields := OrderedCollection new.
+	record ksStream size > 67108864 ifTrue: [ ^ 'source exceeds write limit' ].
 	original := record ksStream contents.
-	output := [ self bytesOf: record size: nil ]
+	output := [
+		          before := (record ksIsFresh or: [ record ksOwner isNotNil ]) ifFalse: [ record ksEditCopy ].
+		          self bytesOf: record size: nil ]
 		          on: Error
 		          do: [ :error | ^ error description ].
 	^ String streamContents: [ :out |

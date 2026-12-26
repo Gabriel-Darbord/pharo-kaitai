@@ -48,12 +48,19 @@ Files, run `python3 -I scripts/cross-write.py check`. CI does both.
   rejects an out-of-range twin. Python checks the result and compares
   unaffected bytes by offset. A difference names the case and field tree
   or offset.
-- Both Pharo paths must reproduce each readable manifest file byte for
+- Both Pharo paths must reproduce each valid manifest file byte for
   byte. `KSRealWriteTest>>failedReads` names each rejected input and error.
   Two ZIP files end inside an extra field. The ICC file and the profile
   inside one PNG have the wrong major version. One NITF file has invalid
   UTF-8 and another has a different signature. The event log and tracker
   module end before a required field. A new success also fails this list.
+- `KSRealWriteTest>>failedViews` lists files whose sequence parses but
+  whose lazy records fail validation or run out of bytes. The VFAT date
+  has day zero. The PCX palette and S3M instrument have different signatures.
+  The LVM2 metadata and a TrueType glyph name exceed the available data.
+  The Python dump must report an error on the same view. Both Pharo paths
+  must fail when reading that view from the original and reject the write
+  at the same field.
 - The writer fault tests reverse bit order, suppress invalidation of a
   cached length and reuse a raw substream after changing its contents.
 

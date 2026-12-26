@@ -9,7 +9,8 @@ Class {
 	#instVars : [
 		'buffers',
 		'depth',
-		'budget'
+		'budget',
+		'cleanup'
 	],
 	#category : 'Kaitai-Runtime-Writing',
 	#package : 'Kaitai-Runtime',
@@ -30,12 +31,22 @@ KSWriter >> bits: item reader: reader on: buffer [
 ]
 
 { #category : 'writing' }
+KSWriter >> branchesRequireValidation: reader seen: seen [
+
+	((reader at: #cases) anySatisfy: [ :each | self requiresValidation: each last seen: seen ]) ifTrue: [ ^ true ].
+	^ (reader at: #default) ifNil: [ false ] ifNotNil: [ :other | self requiresValidation: other seen: seen ]
+]
+
+{ #category : 'writing' }
 KSWriter >> bufferFor: struct size: size [
 
 	| buffer stream |
 	stream := struct ksStream.
 	stream size > budget value ifTrue: [ self error: 'source exceeds write limit' ].
 	buffer := KSWriteBuffer new source: stream contents limit: size budget: budget.
+	size ifNotNil: [
+			stream writingSize: size.
+			cleanup add: [ stream writingSize: nil ] ].
 	buffers at: stream put: buffer.
 	^ buffer
 ]
@@ -54,17 +65,20 @@ KSWriter >> bytes: item reader: reader [
 { #category : 'writing' }
 KSWriter >> bytesOf: root size: length [
 
-	| buffer end result |
+	| buffer result |
 	depth := 0.
 	budget := 67108864 asValueHolder.
 	buffers := IdentityDictionary new.
-	buffer := self bufferFor: root size: length.
-	buffer position: root ksOriginalStart.
-	self write: root on: buffer.
-	end := root ksOriginalEnd.
-	result := buffer finish: end.
-	self verify: root bytes: result.
-	^ result
+	cleanup := OrderedCollection new.
+	^ [
+		  buffer := self bufferFor: root size: length.
+		  buffer startAtBit: root ksOriginalStart.
+		  self write: root on: buffer.
+		  result := buffer finish: root ksOriginalEnd.
+		  self verify: root bytes: result.
+		  result ] ensure: [
+			  cleanup reverseDo: [ :each | each value ].
+			  cleanup := nil ]
 ]
 
 { #category : 'writing' }
@@ -73,7 +87,7 @@ KSWriter >> canEndWithoutTerminator: reader bytes: bytes of: struct on: buffer [
 	(reader at: #required) ifTrue: [ ^ false ].
 	buffer remaining ifNotNil: [ :left | ^ left = 0 ].
 	(reader at: #include) ifTrue: [ ^ (bytes endsWith: (reader at: #term)) not ].
-	^ buffer atSourceEnd and: [ struct ksIsFresh not ]
+	^ buffer atSourceEnd and: [ struct ksWasUnterminated ]
 ]
 
 { #category : 'writing' }
@@ -136,11 +150,7 @@ KSWriter >> child: child reader: reader of: struct on: buffer [
 	nested := self bufferFor: child size: inner.
 	self write: child on: nested.
 	(size isNil and: [ (reader at: #rest) not ]) ifTrue: [
-			^ self
-				  frame: (nested finish: child ksOriginalEnd)
-				  reader: reader
-				  of: struct
-				  on: buffer ].
+		size := self delimitedLength: (nested lengthFor: child ksOriginalEnd) reader: reader of: struct ].
 	self
 		defer: nested
 		for: child
@@ -155,8 +165,8 @@ KSWriter >> compare: struct with: other [
 			| name kind |
 			name := field at: #name.
 			kind := field at: #kind.
-			(kind = #instance and: [ (struct ksDisabled: name) not and: [ (field at: #rules) isNotEmpty ] ]) ifTrue: [
-				struct ksDuring: field index: nil do: [ other at: name ] ].
+			(kind = #instance and: [ (struct ksDisabled: name) not and: [ (struct ksAssigned: name) not ] ]) ifTrue: [
+				struct ksDuring: field index: nil do: [ self validateView: field in: other ] ].
 			(kind = #sequence or: [ kind = #instance and: [ struct ksAssigned: name ] ]) ifTrue: [
 					struct ksDuring: field index: nil do: [
 							self
@@ -189,6 +199,19 @@ KSWriter >> compareValue: a with: b [
 ]
 
 { #category : 'writing' }
+KSWriter >> copiesOf: bytes count: count on: buffer [
+	"Budget the references and the objects that the verification read will create before allocating the collection."
+
+	| cost |
+	(count isInteger and: [ count between: 0 and: 1000000 ]) ifFalse: [ self error: 'invalid fixed contents count' ].
+	cost := count * (bytes size + 32).
+	cost > budget value ifTrue: [ self error: 'fixed contents allocation limit' ].
+	budget value: budget value - cost.
+	buffer check: buffer position + (count * bytes size).
+	^ Array new: count withAll: bytes
+]
+
+{ #category : 'writing' }
 KSWriter >> defer: nested for: child on: buffer size: size [
 	"A later instance may target the child's stream. Only reserve space now when the encoded length is known."
 
@@ -214,15 +237,27 @@ KSWriter >> defer: nested for: child on: buffer size: size [
 ]
 
 { #category : 'writing' }
+KSWriter >> delimitedLength: length reader: reader of: struct [
+
+	| size term |
+	struct ksWasUnterminated ifTrue: [ ^ length ].
+	size := length.
+	term := (reader at: #term) size.
+	(reader at: #include) ifFalse: [ size := size + term ].
+	(reader at: #consume) ifFalse: [ size := size - term ].
+	^ size
+]
+
+{ #category : 'writing' }
 KSWriter >> duringWriteOf: struct on: buffer do: block [
 
 	| layout |
-	^ struct ksStream duringWrite: [
-			  layout := struct ksLayout.
-			  buffer limit ifNotNil: [ :size |
-					  struct ksClearComputed: layout.
-					  struct ksStream writingSize: size ].
-			  [ block value: layout ] ensure: [ buffer limit ifNotNil: [ struct ksClearComputed: layout ] ] ]
+	layout := struct ksLayout.
+	((struct ksIsFresh or: [ buffer limit isNotNil ]) and: [ layout anySatisfy: [ :field | (field at: #kind) = #computed ] ])
+		ifTrue: [
+				struct ksClearComputed: layout.
+				cleanup add: [ struct ksClearComputed: layout ] ].
+	^ struct ksStream duringWrite: [ block value: layout ]
 ]
 
 { #category : 'writing' }
@@ -242,7 +277,7 @@ KSWriter >> enum: item reader: reader of: struct on: buffer [
 { #category : 'writing' }
 KSWriter >> field: field of: struct on: buffer [
 
-	| name value condition |
+	| name condition |
 	name := field at: #name.
 	(struct ksDisabled: name) ifTrue: [ ^ self ].
 	condition := field at: #condition.
@@ -250,12 +285,7 @@ KSWriter >> field: field of: struct on: buffer [
 			(struct ksHasRead: name) ifTrue: [ self error: 'field must be absent' ].
 			^ self ].
 	(field at: #kind) = #instance ifTrue: [ ^ self instance: field of: struct on: buffer ].
-	value := struct at: name.
-	self
-		field: field
-		value: value
-		of: struct
-		on: buffer
+	self writeValue: field of: struct on: buffer
 ]
 
 { #category : 'writing' }
@@ -357,21 +387,14 @@ KSWriter >> frame: bytes reader: reader of: struct on: buffer [
 { #category : 'writing' }
 KSWriter >> instance: field of: struct on: buffer [
 
-	| name stream dest pos block |
-	name := field at: #name.
-	(struct ksAssigned: name) ifFalse: [
-			struct ksIsFresh ifTrue: [ self error: 'missing parse instance' ].
-			"Untouched lazy views are supplied by the source."
-			^ self ].
+	| stream dest pos block |
+	(self writesInstance: field of: struct) ifFalse: [ ^ self ].
 	stream := (field at: #io) ifNil: [ struct ksStream ] ifNotNil: [ :expr | struct ksEvaluate: expr item: nil ].
 	dest := buffers at: stream.
 	pos := (field at: #position) ifNotNil: [ :expr | struct ksEvaluate: expr item: nil ].
 	block := [
-		         self
-			         field: field
-			         value: (struct at: name)
-			         of: struct
-			         on: dest ].
+		         struct ksStream writingAtBit: dest cursor.
+		         self writeValue: field of: struct on: dest ].
 	pos ifNil: [ block value ] ifNotNil: [ dest at: pos do: block ]
 ]
 
@@ -463,6 +486,33 @@ KSWriter >> put: item reader: reader of: struct on: buffer [
 ]
 
 { #category : 'writing' }
+KSWriter >> rejectRead: error at: field [
+
+	| location name |
+	location := field at: #location.
+	(error struct isNotNil and: [ error path isNotEmpty ]) ifTrue: [
+			name := (error path findTokens: '.') last copyUpTo: $[.
+			(error struct includesField: name) ifTrue: [ location := (error struct ksFieldNamed: name) at: #location ] ].
+	KSConsistencyError new
+		path: error path location: location reason: error description;
+		signal
+]
+
+{ #category : 'writing' }
+KSWriter >> requiresValidation: reader seen: seen [
+
+	| type |
+	(reader at: #kind) = #switch ifTrue: [ ^ self branchesRequireValidation: reader seen: seen ].
+	(reader at: #kind) = #struct ifFalse: [ ^ false ].
+	type := (reader at: #type) ifNil: [ KSStruct named: (reader at: #opaque) ].
+	(seen includes: type) ifTrue: [ ^ false ].
+	seen add: type.
+	^ type newStruct ksLayout anySatisfy: [ :field |
+		  (field includesKey: #reader) and: [
+			  (field at: #rules) isNotEmpty or: [ self requiresValidation: (field at: #reader) seen: seen ] ] ]
+]
+
+{ #category : 'writing' }
 KSWriter >> sizeOf: reader of: struct on: buffer [
 
 	| size |
@@ -473,6 +523,21 @@ KSWriter >> sizeOf: reader of: struct on: buffer [
 			(size isInteger and: [ size >= 0 ]) ifFalse: [ self error: 'invalid size' ].
 			buffer check: buffer position + size ].
 	^ size
+]
+
+{ #category : 'writing' }
+KSWriter >> supply: field of: struct on: buffer [
+
+	| bytes name repeat value |
+	name := field at: #name.
+	(struct ksHasRead: name) ifTrue: [ ^ self ].
+	bytes := field at: #contents.
+	repeat := field at: #repeat ifAbsent: [ nil ].
+	value := repeat ifNil: [ bytes ] ifNotNil: [
+			         repeat first = #count ifFalse: [ ^ self ].
+			         self copiesOf: bytes count: (struct ksEvaluate: repeat last item: nil) on: buffer ].
+	struct ksSet: name to: value.
+	cleanup add: [ struct ksSet: name to: nil ]
 ]
 
 { #category : 'writing' }
@@ -504,6 +569,38 @@ KSWriter >> terminated: bytes reader: reader of: struct on: buffer [
 		ifTrue: [ (bytes endsWith: term) ifFalse: [ self error: 'missing included terminator' ] ]
 		ifFalse: [ buffer bytes: term ].
 	(reader at: #consume) ifFalse: [ buffer position: buffer position - term size ]
+]
+
+{ #category : 'writing' }
+KSWriter >> validateChildrenOf: value [
+
+	(value isKindOf: KSStruct) ifFalse: [ ^ self ].
+	depth := depth + 1.
+	depth > (value ksStream session maximumDepth min: 256) ifTrue: [ self error: 'verification nesting limit' ].
+	value ksLayout do: [ :field |
+			| name |
+			name := field at: #name.
+			(field at: #kind) = #instance ifTrue: [ value ksDuring: field index: nil do: [ self validateView: field in: value ] ].
+			(field at: #kind) = #sequence ifTrue: [
+					| child |
+					child := value at: name.
+					(field includesKey: #repeat)
+						ifTrue: [ child ifNotNil: [ child do: [ :each | self validateChildrenOf: each ] ] ]
+						ifFalse: [ self validateChildrenOf: child ] ] ].
+	depth := depth - 1
+]
+
+{ #category : 'writing' }
+KSWriter >> validateView: field in: other [
+
+	| value |
+	((field at: #rules) isEmpty and: [ (self requiresValidation: (field at: #reader) seen: IdentitySet new) not ]) ifTrue: [ ^ self ].
+	value := [ other at: (field at: #name) ]
+		         on: KSReadError
+		         do: [ :error | self rejectRead: error at: field ].
+	(field includesKey: #repeat)
+		ifTrue: [ value ifNotNil: [ value do: [ :each | self validateChildrenOf: each ] ] ]
+		ifFalse: [ self validateChildrenOf: value ]
 ]
 
 { #category : 'writing' }
@@ -546,4 +643,24 @@ KSWriter >> writeFields: layout of: struct on: buffer [
 			(#( sequence instance ) includes: (field at: #kind)) ifTrue: [
 					struct ksStream writingAtBit: buffer cursor.
 					struct ksDuring: field index: nil do: [ self field: field of: struct on: buffer ] ] ]
+]
+
+{ #category : 'writing' }
+KSWriter >> writeValue: field of: struct on: buffer [
+
+	(field includesKey: #contents) ifTrue: [ self supply: field of: struct on: buffer ].
+	self
+		field: field
+		value: (struct at: (field at: #name))
+		of: struct
+		on: buffer
+]
+
+{ #category : 'writing' }
+KSWriter >> writesInstance: field of: struct [
+
+	(struct ksAssigned: (field at: #name)) ifTrue: [ ^ true ].
+	struct ksIsFresh ifFalse: [ ^ false ].
+	(field includesKey: #contents) ifFalse: [ self error: 'missing parse instance' ].
+	^ true
 ]

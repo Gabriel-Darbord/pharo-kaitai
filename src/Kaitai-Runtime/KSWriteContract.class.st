@@ -44,7 +44,7 @@ KSWriteContract >> addType: class seen: seen [
 	| layout |
 	(seen includes: class) ifTrue: [ ^ self ].
 	seen add: class.
-	layout := class new ksLayout.
+	layout := class newStruct ksLayout.
 	self addFields: layout.
 	layout do: [ :field | field at: #reader ifPresent: [ :reader | self addTypesFrom: reader seen: seen ] ]
 ]
@@ -104,7 +104,8 @@ KSWriteContract >> inspectOpaque: name at: location [
 		          on: KSError
 		          do: [ :error | ^ limitations at: location put: 'opaque type has no layout' ].
 	opaqueTypes add: name.
-	self addFields: layout
+	self addFields: layout.
+	layout do: [ :field | field at: #reader ifPresent: [ :reader | self addTypesFrom: reader seen: IdentitySet new ] ]
 ]
 
 { #category : 'accessing' }

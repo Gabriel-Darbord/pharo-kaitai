@@ -18,7 +18,9 @@ KSRealWriteTest >> check: file bytes: bytes expecting: expected using: type [
 		        type newStruct
 			        ksReadFrom: (KSStream on: bytes);
 			        yourself ].
-	expected ifNotNil: [ ^ self should: read raise: expected ].
+	expected ifNotNil: [
+			expected isArray ifTrue: [ ^ self checkView: expected file: file read: read ].
+			^ self should: read raise: expected ].
 	output := read value ksBytes.
 	self assert: output size equals: bytes size.
 	output = bytes ifTrue: [ ^ self ].
@@ -28,6 +30,19 @@ KSRealWriteTest >> check: file bytes: bytes expecting: expected using: type [
 				 (offset - 1).
 				 (bytes at: offset).
 				 (output at: offset) })
+]
+
+{ #category : 'tests' }
+KSRealWriteTest >> checkView: expected file: file read: read [
+
+	self
+		should: [ read value valueAt: expected first ]
+		raise: expected last
+		withExceptionDo: [ :e | self assert: e path equals: expected second ].
+	self assert: (file expected includes: expected first , ' = error').
+	self should: [ read value ksBytes ] raise: KSConsistencyError withExceptionDo: [ :e |
+			self assert: e path equals: expected second.
+			self assert: (e reason beginsWith: expected last name) ]
 ]
 
 { #category : 'accessing' }
@@ -51,10 +66,37 @@ KSRealWriteTest >> failedReads [
 ]
 
 { #category : 'tests' }
+KSRealWriteTest >> failedViews [
+
+	^ Dictionary newFrom: {
+			  ('vfat-60aacdf576da' -> {
+				   'root_dir'.
+				   'root_dir.records[5].last_write_time.date.day'.
+				   KSValidationLessThanError }).
+			  ('lvm2-565f564cd35e' -> {
+				   'pv.label.volume_header.metadata_area_descriptors[216].data'.
+				   'pv.label.volume_header.metadata_area_descriptors[216].data'.
+				   KSEndOfStreamError }).
+			  ('ttf-c7f3aec753c2' -> {
+				   'directory_table[18].value'.
+				   'directory_table[18].value.format20.glyph_names[0].length'.
+				   KSEndOfStreamError }).
+			  ('pcx-4406e81f6ea3' -> {
+				   'palette_256'.
+				   'palette_256.magic'.
+				   KSValidationNotEqualError }).
+			  ('s3m-db29976af449' -> {
+				   'instruments[0].body'.
+				   'instruments[0].body.magic'.
+				   KSValidationNotEqualError }) }
+]
+
+{ #category : 'tests' }
 KSRealWriteTest >> testRealWrites [
 
 	| remaining |
 	remaining := self failedReads.
+	remaining addAll: self failedViews.
 	self assert: KSRealFile all size equals: 95.
 	KSRealFile all do: [ :file |
 			| expected bytes |

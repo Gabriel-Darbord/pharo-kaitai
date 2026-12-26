@@ -28,7 +28,8 @@ Class {
 		'bits',
 		'bitCount',
 		'session',
-		'writingSize'
+		'writingSize',
+		'pendingBig'
 	],
 	#category : 'Kaitai-Runtime-Streams',
 	#package : 'Kaitai-Runtime',
@@ -130,12 +131,14 @@ KSStream >> copyFrom: first to: end [
 { #category : 'writing' }
 KSStream >> duringWrite: block [
 
-	| saved count pending previousSize |
+	| saved count pending previousSize big |
+	big := pendingBig.
 	previousSize := writingSize.
 	saved := position.
 	count := bitCount.
 	pending := bits.
 	^ block ensure: [
+			  pendingBig := big.
 			  writingSize := previousSize.
 			  position := saved.
 			  bitCount := count.
@@ -187,6 +190,7 @@ KSStream >> findTerminator: aTerminator include: include consume: consume eosErr
 						  requested: aTerminator size available: 0;
 						  placeInStream: self;
 						  signal ].
+			session current ifNotNil: [ :record | record ksNoteMissingTerminator ].
 			^ position := position max: limit ].
 	position := consume
 		            ifTrue: [ index + aTerminator size ]
@@ -242,6 +246,12 @@ KSStream >> offset [
 	^ position
 ]
 
+{ #category : 'writing' }
+KSStream >> pendingBig [
+
+	^ pendingBig
+]
+
 { #category : 'positioning' }
 KSStream >> position [
 	"Answer how many bytes lie before the next one. A byte of which some bits were read counts as read."
@@ -282,6 +292,7 @@ KSStream >> readBitsBe: width [
 	"Answer the next width bits, of which the first ones are the high bits of the current byte."
 
 	| missing result byteCount index |
+	pendingBig := true.
 	missing := width - bitCount.
 	missing <= 0 ifTrue: [
 			result := bits bitShift: missing.
@@ -304,6 +315,7 @@ KSStream >> readBitsLe: width [
 	"Answer the next width bits, of which the first ones are the low bits of the current byte."
 
 	| missing result byteCount index |
+	pendingBig := false.
 	missing := width - bitCount.
 	missing <= 0 ifTrue: [
 			result := bits bitAnd: (1 bitShift: width) - 1.
@@ -488,11 +500,29 @@ KSStream >> readU8le [
 	^ ((self wordLeAt: index + 4) bitShift: 32) + (self wordLeAt: index)
 ]
 
+{ #category : 'writing' }
+KSStream >> relativeBitOffset [
+
+	^ self position * 8 - bitCount
+]
+
 { #category : 'accessing' }
 KSStream >> remaining [
 	"Answer how many bytes there are up to my end."
 
 	^ self size - self position max: 0
+]
+
+{ #category : 'writing' }
+KSStream >> resumeAtBit: offset big: big [
+
+	| used |
+	self position: offset // 8.
+	used := offset \\ 8.
+	used = 0 ifTrue: [ ^ self ].
+	big
+		ifTrue: [ self readBitsBe: used ]
+		ifFalse: [ self readBitsLe: used ]
 ]
 
 { #category : 'accessing' }

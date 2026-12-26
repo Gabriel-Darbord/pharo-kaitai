@@ -223,6 +223,21 @@ KSWriterComparisonTest >> testInterpreted [
 ]
 
 { #category : 'running' }
+KSWriterComparisonTest >> testNestedOpaqueContract [
+
+	| description class |
+	description := KSDescription
+		               fromFile: (KSReferences format: 'opaque_external_type_02_parent')
+		               importPaths: KSReferences importPaths.
+	generated := true.
+	class := self typeFor: description.
+	{
+		description writeContract.
+		class ksWriteContract } do: [ :contract |
+		self assert: (contract fields includesKey: 'opaque_external_type_02_child/types/opaque_external_type_02_child_child/seq/0') ]
+]
+
+{ #category : 'running' }
 KSWriterComparisonTest >> testOpaqueContract [
 
 	| description class |

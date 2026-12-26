@@ -270,3 +270,10 @@ KSWriteBuffer >> source: bytes limit: size budget: allowance [
 	budget := allowance.
 	size ifNotNil: [ self check: size ]
 ]
+
+{ #category : 'writing' }
+KSWriteBuffer >> startAtBit: offset [
+
+	self check: offset + 7 // 8.
+	cursor := offset
+]
