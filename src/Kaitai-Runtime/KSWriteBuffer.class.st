@@ -80,6 +80,13 @@ KSWriteBuffer >> cursor [
 ]
 
 { #category : 'writing' }
+KSWriteBuffer >> differsFrom: start [
+
+	start to: self position do: [ :i | (i > 0 and: [ i > source size or: [ (data at: i) ~= (source at: i) ] ]) ifTrue: [ ^ true ] ].
+	^ false
+]
+
+{ #category : 'writing' }
 KSWriteBuffer >> finish: originalEnd [
 
 	| length |

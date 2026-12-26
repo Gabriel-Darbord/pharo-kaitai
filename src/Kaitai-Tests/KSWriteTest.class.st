@@ -136,6 +136,33 @@ KSWriteTest >> testEdit [
 ]
 
 { #category : 'tests' }
+KSWriteTest >> testFailedRename [
+
+	| file record |
+	file := FileSystem memory root / 'original'.
+	file binaryWriteStreamDo: [ :out | out nextPutAll: #[ 77 ] ].
+	record := self sample build: self values.
+	self should: [ record ksWriteFile: file ] raise: KSDestinationError.
+	self assert: (file binaryReadStreamDo: [ :s | s upToEnd ]) equals: #[ 77 ].
+	self assert: file parent children size equals: 1
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testFile [
+
+	| file record |
+	file := FileLocator temp / UUID new asString.
+	record := self sample build: self values.
+	[
+		file binaryWriteStreamDo: [ :s | s nextPutAll: #[ 99 ] ].
+		record ksWriteFile: file.
+		self assert: (file binaryReadStreamDo: [ :s | s upToEnd ]) equals: #[ 1 2 ].
+		record at: 'n' put: 0.
+		self should: [ record ksWriteFile: file ] raise: KSConsistencyError.
+		self assert: (file binaryReadStreamDo: [ :s | s upToEnd ]) equals: #[ 1 2 ] ] ensure: [ file ensureDelete ]
+]
+
+{ #category : 'tests' }
 KSWriteTest >> testInverse [
 
 	| record |
@@ -171,6 +198,32 @@ seq:
 		should: [ record ksBytes ]
 		raise: KSConsistencyError
 		withExceptionDo: [ :e | self assert: (e reason includesSubstring: 'no inverse') ]
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testPreview [
+
+	| record text out |
+	record := self sample readBytes: #[ 1 2 3 ].
+	(record valueAt: 'items[0]') at: 'x' put: 5.
+	text := KSWritePreview new textFor: record.
+	self assert: (text includesSubstring: 'items[0].x').
+	self assert: (text includesSubstring: (String tab join: #( '1' '02' '05' ))).
+	out := ByteArray new writeStream.
+	self assert: (record ksWriteOn: out) equals: 3.
+	self assert: out contents equals: #[ 1 5 3 ]
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testShortDestination [
+
+	| stream record |
+	stream := KSShortDestination new.
+	record := self sample build: self values.
+	self should: [ record ksWriteOn: stream ] raise: KSDestinationError.
+	self assert: stream position equals: 1.
+	record at: 'n' put: 5.
+	self should: [ record ksWriteOn: stream ] raise: KSConsistencyError
 ]
 
 { #category : 'tests' }

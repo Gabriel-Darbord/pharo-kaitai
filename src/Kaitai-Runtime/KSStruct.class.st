@@ -706,6 +706,23 @@ KSStruct >> ksReject: reason at: field [
 		  signal
 ]
 
+{ #category : 'writing' }
+KSStruct >> ksReplace: file with: bytes [
+	"Rename a closed sibling in one operation. A store which cannot replace fails without deleting the original."
+
+	| temporary |
+	temporary := file parent / ('ks-' , UUID new asString).
+	temporary exists ifTrue: [ KSDestinationError signal: 'temporary name already exists' ].
+	[
+		temporary binaryWriteStreamDo: [ :out |
+				self ksTransfer: bytes to: out.
+				out flush ].
+		temporary size = bytes size ifFalse: [ KSDestinationError signal: 'short file write' ].
+		file fileSystem store rename: temporary path to: file path.
+		temporary exists ifTrue: [ KSDestinationError signal: 'cannot replace destination' ] ] ensure: [ temporary ensureDelete ].
+	^ bytes size
+]
+
 { #category : 'structure' }
 KSStruct >> ksRoot [
 	"Answer the top-level structure: `_root` in a description. It is nil in a type that another file takes from inside a description, since the top-level type is not there."
@@ -786,6 +803,16 @@ KSStruct >> ksTitleFrom: aBlock [
 		  do: [ :error | (KSReadError from: error) ifNil: [ error pass ] ifNotNil: [ nil ] ]
 ]
 
+{ #category : 'writing' }
+KSStruct >> ksTransfer: bytes to: stream [
+
+	| start |
+	start := stream position.
+	stream nextPutAll: bytes.
+	stream position - start = bytes size ifFalse: [ KSDestinationError signal: 'short write' ].
+	^ bytes size
+]
+
 { #category : 'structure' }
 KSStruct >> ksTypeName [
 	"Answer the name of my type in the description."
@@ -806,6 +833,27 @@ KSStruct >> ksValueOf: aField [
 	^ self at: aField name ifAbsent: [
 			  KSEvaluationError signal:
 				  (String streamContents: [ :stream | stream << 'the type ' << self ksTypeName << ' has no field ' << aField name ]) ]
+]
+
+{ #category : 'writing' }
+KSStruct >> ksWriteFile: file [
+
+	| bytes |
+	bytes := self ksBytes.
+	^ [ self ksReplace: file asFileReference resolve with: bytes ]
+		  on: Error
+		  do: [ :error | KSDestinationError signal: error description ]
+]
+
+{ #category : 'writing' }
+KSStruct >> ksWriteOn: stream [
+	"Use a binary stream with a position. The caller owns and closes it."
+
+	| bytes |
+	bytes := self ksBytes.
+	^ [ self ksTransfer: bytes to: stream ]
+		  on: Error
+		  do: [ :error | KSDestinationError signal: error description ]
 ]
 
 { #category : 'printing' }
