@@ -402,6 +402,20 @@ KSGeneratedType >> writeInstance: aField from: aSource [
 ]
 
 { #category : 'writing' }
+KSGeneratedType >> writeLayout [
+
+	| selectorsForFields |
+	selectorsForFields := OrderedCollection new.
+	(KSWriteLayout new fieldsOf: spec) withIndexDo: [ :field :index |
+			| selector |
+			selector := 'ksLayout' , index printString.
+			selectorsForFields add: 'self ' , selector.
+			self add: [ :out | out << selector << ' ^ ' << (writer writeLayout: field) ] in: 'writing' ].
+	self add: [ :out | out << 'ksLayout ^ ' << (writer writeBraces: selectorsForFields) ] in: 'writing'.
+	spec endianSwitch ifNotNil: [ self add: [ :out | out << 'ksChooseEndian ksLittleEndian := self ksIsLowByteFirst' ] in: 'writing' ]
+]
+
+{ #category : 'writing' }
 KSGeneratedType >> writeMethods [
 	"Fill methods and classMethods with an association for each method: its protocol, and its source."
 
@@ -409,6 +423,7 @@ KSGeneratedType >> writeMethods [
 	classMethods := OrderedCollection new.
 	self
 		writeClassSide;
+		writeLayout;
 		writeParameters;
 		writeReadFields;
 		writeTitle.

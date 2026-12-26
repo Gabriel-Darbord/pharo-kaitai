@@ -15,6 +15,15 @@ Class {
 	#tag : 'Writing'
 }
 
+{ #category : 'building' }
+KSWriteContract class >> map: pairs [
+
+	| map |
+	map := Dictionary new.
+	pairs pairsDo: [ :key :value | map at: key put: value ].
+	^ map
+]
+
 { #category : 'accessing' }
 KSWriteContract >> addFields: layouts [
 

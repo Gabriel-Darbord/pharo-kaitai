@@ -112,6 +112,12 @@ KSStream >> bytes [
 	^ bytes
 ]
 
+{ #category : 'accessing' }
+KSStream >> contents [
+
+	^ self copyFrom: start to: limit
+]
+
 { #category : 'private' }
 KSStream >> copyFrom: first to: end [
 
