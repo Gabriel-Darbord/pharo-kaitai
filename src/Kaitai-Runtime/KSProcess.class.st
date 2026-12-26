@@ -24,6 +24,13 @@ Class {
 	#tag : 'Processes'
 }
 
+{ #category : 'testing' }
+KSProcess class >> hasInverse: aName [
+
+	^ (#( 'rol' 'ror' 'xor' 'zlib' ) includes: aName) or: [
+		  (self named: aName) ifNil: [ false ] ifNotNil: [ :routine | routine canUnderstand: #encode: ] ]
+]
+
 { #category : 'accessing' }
 KSProcess class >> named: aName [
 	"Answer the subclass that has this process name, or nil."

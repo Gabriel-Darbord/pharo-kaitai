@@ -134,3 +134,14 @@ KSDescription >> warnings [
 
 	^ warnings
 ]
+
+{ #category : 'writing' }
+KSDescription >> writeContract [
+	"Describe inputs and unsupported branches without reading data or touching a destination."
+
+	| contract builder |
+	contract := KSWriteContract new.
+	builder := KSWriteLayout new.
+	type allSpecs do: [ :spec | contract addFields: (builder fieldsOf: spec) ].
+	^ contract
+]
