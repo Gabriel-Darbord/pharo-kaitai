@@ -170,6 +170,7 @@ KSStruct >> at: aName ifAbsent: aBlock [
 { #category : 'writing' }
 KSStruct >> at: name put: value [
 
+	self ksCheckOwner.
 	self ksAssign: value field: (self ksFieldNamed: name) depth: 1.
 	self ksChanged.
 	^ value
@@ -267,6 +268,20 @@ KSStruct >> ksCheck [
 ]
 
 { #category : 'writing' }
+KSStruct >> ksCheckOwner [
+	"An earlier edit may have replaced this field or cleared a lazy view."
+
+	| value |
+	ksOwner ifNil: [ ^ self ].
+	ksOwner ksCheckOwner.
+	(ksOwner ksHasRead: ksOwnerField) ifTrue: [
+		value := ksOwner at: ksOwnerField.
+		ksOwnerIndex ifNotNil: [ value := value at: ksOwnerIndex + 1 ifAbsent: [ nil ] ].
+		value == self ifTrue: [ ^ self ] ].
+	self ksReject: 'stale record, fetch the field again' at: (ksOwner ksFieldNamed: ksOwnerField)
+]
+
+{ #category : 'writing' }
 KSStruct >> ksChooseEndian [
 	"A generated type with a dynamic byte order overrides this."
 
@@ -277,9 +292,11 @@ KSStruct >> ksChooseEndian [
 KSStruct >> ksDisable: name [
 
 	| field |
+	self ksCheckOwner.
 	field := self ksFieldNamed: name.
 	(field at: #kind) = #instance ifFalse: [ self ksReject: 'only a parse instance can be disabled' at: field ].
 	(ksDisabled ifNil: [ ksDisabled := Set new ]) add: name.
+	ksAssigned ifNotNil: [ ksAssigned remove: name ifAbsent: [ ] ].
 	self ksSet: name to: nil.
 	self ksChanged
 ]

@@ -122,6 +122,8 @@ KSWriteTest >> testDisabledInstance [
 instances:
  sample: {pos: 0, type: u1}') readBytes: #[ 7 ].
 	self assert: (record at: 'sample') equals: 7.
+	record at: 'sample' put: 9.
+	self assert: record ksBytes equals: #[ 9 ].
 	record ksDisable: 'sample'.
 	self assert: (record at: 'sample') isNil.
 	self assert: record ksBytes equals: #[ 7 ]
@@ -218,6 +220,37 @@ KSWriteTest >> testGeneratedContract [
 			fresh ksIsFresh ifTrue: [
 					(fresh isKindOf: KSGeneratedStruct) ifTrue: [
 						self assert: fresh class ksWriteContract fields equals: self sample writeContract fields ] ] ]
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testInvalidatedChild [
+
+	| description class |
+	description := KSDescription fromString: 'meta: {id: places}
+seq:
+ - {id: offset, type: u1}
+instances:
+ sample: {pos: offset, type: part}
+types:
+ part:
+  seq:
+   - {id: number, type: u1}'.
+	class := KSClassGenerator new
+		         packageName: 'Kaitai-Scratch-Writing';
+		         prefix: 'KSWriting';
+		         generate: description.
+	[
+		{
+			(description readBytes: #[ 1 4 5 ]).
+			(class fromBytes: #[ 1 4 5 ]) } do: [ :record |
+				| child |
+				child := record at: 'sample'.
+				record at: 'offset' put: 2.
+				self should: [ child at: 'number' put: 9 ] raise: KSConsistencyError withExceptionDo: [ :e |
+					self assert: e path equals: 'sample'.
+					self assert: e location equals: 'places/instances/sample' ].
+				(record at: 'sample') at: 'number' put: 9.
+				self assert: record ksBytes equals: #[ 2 4 9 ] ] ] ensure: [ class package removeFromSystem ]
 ]
 
 { #category : 'tests' }

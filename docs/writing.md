@@ -29,6 +29,8 @@ copy ksBytes  "#[2 1 42]"
 `ksEditCopy` rereads the original input of a top-level record. Make the copy
 before editing. Use `at:put:` on the record that owns the field. This clears
 cached computations and unassigned parse instances throughout the tree.
+Fetch a lazy record again after an edit. Changing an old reference raises
+`KSConsistencyError` if its owner has cleared or replaced that record.
 Replace a collection as a whole or edit one of its records. Direct changes
 to a returned collection or byte array bypass invalidation. Do not change
 the source byte array while the record uses it.
@@ -84,6 +86,7 @@ requires a member.
 A parse instance read from a file is a lazy view of the input. Assign the
 instance or edit a field inside it to request a write. In a new record,
 supply each active parse instance or call `ksDisable:` with its name.
+Disabling an instance cancels any assignment to it.
 Two writes to the same bits must agree. Value instances have no bytes.
 
 Gaps and unused bits retain the source at the same offsets. Without a source
