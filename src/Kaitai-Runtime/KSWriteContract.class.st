@@ -8,7 +8,8 @@ Class {
 	#superclass : 'Object',
 	#instVars : [
 		'fields',
-		'limitations'
+		'limitations',
+		'opaqueTypes'
 	],
 	#category : 'Kaitai-Runtime-Writing',
 	#package : 'Kaitai-Runtime',
@@ -67,8 +68,18 @@ KSWriteContract >> fields [
 KSWriteContract >> initialize [
 
 	super initialize.
+	opaqueTypes := Set new.
 	fields := OrderedDictionary new.
 	limitations := OrderedDictionary new
+]
+
+{ #category : 'accessing' }
+KSWriteContract >> inputFor: field [
+
+	| repeat |
+	repeat := field at: #repeat ifAbsent: [ nil ].
+	((field includesKey: #contents) and: [ repeat isNil or: [ repeat first = #count ] ]) ifTrue: [ ^ ' (fixed contents)' ].
+	^ repeat ifNil: [ ' (supply a value)' ] ifNotNil: [ ' (supply a collection)' ]
 ]
 
 { #category : 'accessing' }
@@ -85,13 +96,25 @@ KSWriteContract >> inspectBranches: reader at: location [
 ]
 
 { #category : 'accessing' }
+KSWriteContract >> inspectOpaque: name at: location [
+
+	| layout |
+	(opaqueTypes includes: name) ifTrue: [ ^ self ].
+	layout := [ (KSStruct named: name) new ksLayout ]
+		          on: KSError
+		          do: [ :error | ^ limitations at: location put: 'opaque type has no layout' ].
+	opaqueTypes add: name.
+	self addFields: layout
+]
+
+{ #category : 'accessing' }
 KSWriteContract >> inspectReader: reader at: location [
 
 	reader
 		at: #encoding
 		ifPresent: [ :encoding |
 		(KSEncoding includes: encoding) ifFalse: [ limitations at: location put: 'unsupported encoding ' , encoding ] ].
-	reader at: #type ifPresent: [ :type | type ifNil: [ limitations at: location put: 'opaque type has no layout' ] ].
+	reader at: #type ifPresent: [ :type | type ifNil: [ self inspectOpaque: (reader at: #opaque) at: location ] ].
 	reader
 		at: #process
 		ifPresent: [ :name | (KSProcess hasInverse: name) ifFalse: [ limitations at: location put: 'no inverse for ' , name ] ].
@@ -113,12 +136,7 @@ KSWriteContract >> requirementFor: field [
 	kind = #parameter ifTrue: [ ^ 'parameter, supply at construction' ].
 	^ String streamContents: [ :out |
 			  out << (field at: #name).
-			  out << ((field includesKey: #contents)
-				   ifTrue: [ ' (fixed contents)' ]
-				   ifFalse: [
-						   (field includesKey: #repeat)
-							   ifTrue: [ ' (supply a collection)' ]
-							   ifFalse: [ ' (supply a value)' ] ]).
+			  out << (self inputFor: field).
 			  (field at: #condition) ifNotNil: [ out << ' when present' ].
 			  kind = #instance ifTrue: [ out << ' or disable this instance' ] ]
 ]

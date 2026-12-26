@@ -47,13 +47,13 @@ KSWritePreview >> hex: byte [
 KSWritePreview >> item: item field: field of: struct on: buffer [
 
 	| start |
-	start := buffer cursor // 8 + 1.
+	start := buffer changes.
 	super
 		item: item
 		field: field
 		of: struct
 		on: buffer.
-	(fields size < 256 and: [ buffer differsFrom: start ]) ifTrue: [ fields add: struct ksPath ]
+	(fields size < 256 and: [ buffer changes ~= start ]) ifTrue: [ fields add: struct ksPath ]
 ]
 
 { #category : 'writing' }

@@ -79,6 +79,61 @@ KSWriteTest >> testChangedCount [
 ]
 
 { #category : 'tests' }
+KSWriteTest >> testClearInactiveInstance [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: a, type: u1}
+instances:
+ b: {pos: 1, type: u1, if: a == 1, valid: 2}'
+		do: [ :r |
+				r ksReadFrom: (KSStream on: #[ 1 2 ]).
+				r
+					at: 'b' put: 2;
+					at: 'a' put: 0;
+					at: 'b' put: nil.
+				self assert: r ksBytes equals: #[ 0 2 ] ]
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testCompressedRest [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: data, size-eos: true, process: zlib, type: part}
+types:
+ part:
+  seq:
+   - {id: text, size-eos: true}'
+		do: [ :r |
+				| original |
+				original := KSProcess inverse: (ByteArray new: 100) name: 'zlib' arguments: #(  ).
+				r ksReadFrom: (KSStream on: original).
+				self assert: r ksBytes equals: original ]
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testComputedSizeOfDeferredChild [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: body, size: total, type: part}
+types:
+ part:
+  seq:
+   - {id: x, type: u1}
+instances:
+ total: {value: _io.size}'
+		do: [ :r |
+				r ksBuild: (Dictionary newFrom: { ('body' -> (Dictionary newFrom: { ('x' -> 7) })) }) arguments: #(  ).
+				self assert: (r ksBytesOfSize: 1) equals: #[ 7 ].
+				self assert: (r at: 'total') equals: 0 ]
+]
+
+{ #category : 'tests' }
 KSWriteTest >> testConflict [
 
 	| record |
@@ -170,6 +225,20 @@ KSWriteTest >> testEdit [
 					self assert: (each at: 'total') equals: 6.
 					self should: [ each at: 'total' put: 7 ] raise: KSConsistencyError ].
 			self assert: (parsed at: 'total') equals: 3 ]
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testEmptyUnterminatedField [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: a, type: u1}
+ - {id: data, terminator: 0, eos-error: false}'
+		do: [ :r |
+				r ksReadFrom: (KSStream on: #[ 7 ]).
+				r at: 'a' put: 8.
+				self assert: r ksBytes equals: #[ 8 ] ]
 ]
 
 { #category : 'tests' }
@@ -269,6 +338,39 @@ types:
 ]
 
 { #category : 'tests' }
+KSWriteTest >> testKeepAbsentTerminator [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: a, type: u1}
+ - {id: data, terminator: 0, eos-error: false}'
+		do: [ :r |
+				r ksReadFrom: (KSStream on: #[ 7 65 66 ]).
+				r at: 'a' put: 8.
+				self assert: r ksBytes equals: #[ 8 65 66 ] ]
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testLateWriteToRest [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: data, size-eos: true, type: part}
+types:
+ part:
+  seq:
+   - {id: x, type: u1}
+instances:
+ last: {io: data._io, pos: 2, type: u1}'
+		do: [ :r |
+				r ksReadFrom: (KSStream on: #[ 1 42 43 ]).
+				r at: 'last' put: 9.
+				self assert: r ksBytes equals: #[ 1 42 9 ] ]
+]
+
+{ #category : 'tests' }
 KSWriteTest >> testLimits [
 
 	| record |
@@ -292,6 +394,22 @@ seq:
 ]
 
 { #category : 'tests' }
+KSWriteTest >> testNonzeroStart [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: a, type: u1}'
+		do: [ :r |
+				r ksReadFrom: ((KSStream on: #[ 91 7 92 ])
+						 position: 1;
+						 yourself).
+				self assert: (r ksEditCopy at: 'a') equals: 7.
+				r at: 'a' put: 8.
+				self assert: r ksBytes equals: #[ 91 8 92 ] ]
+]
+
+{ #category : 'tests' }
 KSWriteTest >> testPreview [
 
 	| record text out |
@@ -303,6 +421,91 @@ KSWriteTest >> testPreview [
 	out := ByteArray new writeStream.
 	self assert: (record ksWriteOn: out) equals: 3.
 	self assert: out contents equals: #[ 1 5 3 ]
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testPreviewBitFields [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: a, type: b3}
+ - {id: b, type: b5}'
+		do: [ :r |
+				| lines |
+				r ksReadFrom: (KSStream on: #[ 1 ]).
+				r at: 'a' put: 1.
+				lines := (KSWritePreview new textFor: r) lines.
+				self assert: (lines includes: 'a').
+				self deny: (lines includes: 'b') ]
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testProcessedReplacementKeepsGaps [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: body, size: 2, process: xor(255), type: part}
+types:
+ part:
+  seq:
+   - {id: x, type: u1}'
+		do: [ :r |
+				r ksReadFrom: (KSStream on: #[ 213 100 ]).
+				r at: 'body' put: (Dictionary newFrom: { ('x' -> 1) }).
+				self assert: r ksBytes equals: #[ 254 100 ] ]
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testRepeatedConstants [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: header, contents: ABC, repeat: expr, repeat-expr: 2}'
+		do: [ :r |
+				r ksBuild: Dictionary new arguments: #(  ).
+				self assert: r ksBytes equals: 'ABCABC' asByteArray ]
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testReplacementKeepsGaps [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: n, type: u1}
+ - {id: body, size: 2, type: "part(n)"}
+types:
+ part:
+  params:
+   - {id: n, type: u1}
+  seq:
+   - {id: x, type: u1}'
+		do: [ :r |
+				r ksReadFrom: (KSStream on: #[ 1 42 100 ]).
+				r
+					at: 'n' put: 2;
+					at: 'body' put: (Dictionary newFrom: { ('x' -> 42) }).
+				self assert: r ksBytes equals: #[ 2 42 100 ] ]
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testRetryAfterWrongSize [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: data, size: total}
+instances:
+ total: {value: _io.size}'
+		do: [ :r |
+				r ksBuild: (Dictionary newFrom: { ('data' -> #[ 1 2 ]) }) arguments: #(  ).
+				self assert: (r at: 'total') equals: 0.
+				self should: [ r ksBytesOfSize: 1 ] raise: KSConsistencyError.
+				self assert: (r ksBytesOfSize: 2) equals: #[ 1 2 ].
+				self assert: (r at: 'total') equals: 0 ]
 ]
 
 { #category : 'tests' }
@@ -347,6 +550,73 @@ types:
 	self should: [ record ksBytes ] raise: KSConsistencyError.
 	record at: 'payload' put: (Dictionary newFrom: { ('data' -> 9) }).
 	self assert: record ksBytes equals: #[ 2 2 9 ]
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testUnknownNestedKey [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: items, type: part, repeat: expr, repeat-expr: 1}
+types:
+ part:
+  seq:
+   - {id: x, type: u1}'
+		do: [ :r |
+				self
+					should: [ r ksBuild: (Dictionary newFrom: { ('items' -> { (Dictionary newFrom: { ('no_such' -> 1) }) }) }) arguments: #(  ) ]
+					raise: KSConsistencyError
+					withExceptionDo: [ :e |
+							self assert: e path equals: 'items[0].no_such'.
+							self assert: e location equals: 'pack/seq/0' ] ]
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testValidateAfterWrite [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: a, type: u1}
+ - {id: b, type: u1, valid: {expr: _io.pos == 2}}'
+		do: [ :r |
+				r ksReadFrom: (KSStream on: #[ 1 2 ]).
+				self assert: r ksBytes equals: #[ 1 2 ] ]
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testValidateLazyView [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: a, type: u1}
+instances:
+ b: {pos: 0, type: u1, valid: 1}'
+		do: [ :r |
+				| file |
+				r ksReadFrom: (KSStream on: #[ 1 ]).
+				self assert: (r at: 'b') equals: 1.
+				r at: 'a' put: 2.
+				file := FileSystem memory root / 'out'.
+				self should: [ r ksWriteFile: file ] raise: KSConsistencyError withExceptionDo: [ :e | self assert: e path equals: 'b' ].
+				self deny: file exists ]
+]
+
+{ #category : 'tests' }
+KSWriteTest >> using: source do: block [
+
+	| description class |
+	description := KSDescription fromString: source.
+	class := KSClassGenerator new
+		         packageName: 'Kaitai-Scratch-Writing';
+		         prefix: 'KSWriting';
+		         generate: description.
+	[
+		{
+			description type.
+			class } do: [ :type | block value: type newStruct ] ] ensure: [ class package removeFromSystem ]
 ]
 
 { #category : 'tests' }

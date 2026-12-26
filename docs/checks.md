@@ -35,6 +35,9 @@ Files, run `python3 -I scripts/cross-write.py check`. CI does both.
   expected bytes at the assertion. It passes no Python code to Pharo.
   Both Pharo paths report by ID in `references/writer`. Each rejected
   input must fail a write check. Each skipped round trip must fail to read.
+  The short stream cases check the failing field and the requested and
+  available byte counts when the test specifies them. The bit cases also
+  check the position reached before the failed write.
 - The round trips compare field dumps after forcing instances. Python
   also reads the Pharo output and compares it with the original. For
   `cast_to_top` and `switch_repeat_expr_invalid`, Python cannot finish the

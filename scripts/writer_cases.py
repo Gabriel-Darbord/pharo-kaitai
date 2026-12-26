@@ -68,12 +68,33 @@ class Capture(unittest.TextTestResult):
             self.row['mode'] = 'reject'
             self.row['raises'] = local['expected_exception'].__name__
             self.row['pattern'] = str(local.get('expected_regex'))
+        if name == 'assertEqual' and self.row['format'].startswith('eof_exception_bits_'):
+            self.row['position'] = local['second']
         if name in ('_write', '_write__seq') and local.get('io') is not None:
             self.row.setdefault('size', local['io'].size())
         if name == 'assert_byte_array_equal':
             self.row['exact'] = list(local['expected'])
         if name == 'test_edit':
             self.row['mode'] = 'edit'
+
+
+def eof_expectation(row, pattern):
+    fmt = row['format']
+    if fmt == 'bytes_eos_pad_term':
+        row['field'] = row['id'].split('.test_check_longer_')[1]
+        return
+    expected = re.fullmatch(r'\^requested to write (\d+) bytes, but only (\d+) bytes left in the stream\$', pattern)
+    if not expected:
+        raise ValueError(row['id'])
+    requested, available = map(int, expected.groups())
+    if fmt.startswith('eof_exception_bits_'):
+        field = 'fail_bits'
+        if row['position'] != row['size'] - available:
+            raise ValueError(row['id'])
+    else:
+        field = {'u4': 'fail_int', 'bytes': 'buf'}[fmt.split('_')[-1]]
+    row['path'] = ('envelope.' if fmt.startswith('eos_') else '') + field
+    row['capacity'] = f'requested {requested}, available {available}'
 
 
 def run():
@@ -95,14 +116,17 @@ def run():
         if outcomes.get(row['id'], '').startswith('cannot use'):
             row['mode'] = 'skip'
         if row['mode'] == 'reject':
-            match = re.search(r'Check failed: (\w+),', row.pop('pattern'))
+            pattern = row.pop('pattern')
+            match = re.search(r'Check failed: (\w+),', pattern)
             if match:
                 row['field'] = match[1]
             elif 'AttributeError' in row['raises']:
                 row['field'] = 'str2' if row['format'] == 'str_encodings' else 'lines'
             elif 'Validation' in row['raises']:
                 row['field'] = {'valid_fail_expr': 'bar', 'valid_fail_inst': 'inst'}.get(row['format'], 'foo')
-            elif 'EOFError' not in row['raises']:
+            elif row['raises'] == 'EOFError':
+                eof_expectation(row, pattern)
+            else:
                 raise RuntimeError(row)
         if row['mode'] in ('build', 'reject') and not row.get('values'):
             raise RuntimeError(row)

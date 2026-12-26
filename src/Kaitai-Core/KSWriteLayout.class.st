@@ -34,10 +34,7 @@ KSWriteLayout >> field: field of: spec [
 		at: #rules put: field rules.
 	field rules do: [ :rule | (rule path endsWith: '/contents') ifTrue: [ layout at: #contents put: rule expressions first value ] ].
 	field repetition ifNotNil: [ :repeat | layout at: #repeat put: (repeat acceptGenerator: self field: field) ].
-	field isInstance ifTrue: [
-			layout
-				at: #io put: field ioExpression;
-				at: #position put: field position ].
+	field isInstance ifTrue: [ self instance: field into: layout ].
 	^ layout
 ]
 
@@ -63,6 +60,23 @@ KSWriteLayout >> frameOf: reader into: result [
 			result
 				at: #process put: process name;
 				at: #keys put: process arguments asArray ]
+]
+
+{ #category : 'visiting' }
+KSWriteLayout >> hasConstantValidation: field [
+
+	field condition ifNotNil: [ ^ false ].
+	field repetition ifNotNil: [ ^ false ].
+	^ field rules isNotEmpty and: [ field rules allSatisfy: [ :rule | rule expressions allSatisfy: #isConstant ] ]
+]
+
+{ #category : 'visiting' }
+KSWriteLayout >> instance: field into: layout [
+
+	(self hasConstantValidation: field) ifTrue: [ layout at: #constantValidation put: true ].
+	layout
+		at: #io put: field ioExpression;
+		at: #position put: field position
 ]
 
 { #category : 'visiting' }

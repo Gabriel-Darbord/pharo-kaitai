@@ -8,7 +8,9 @@ its conditions, parameters, sizes, counts, offsets and validation rules.
 
 Give the value of every active field, including lengths and counts. Use a
 collection for a repetition. Give parameters in declaration order. The
-description supplies fixed contents. A value instance is computed. A parse
+description supplies fixed contents, including each copy when a repeat
+count is given. For a repetition that ends at a condition or the end of
+the stream, supply the collection. A value instance is computed. A parse
 instance is a separate field and can refer to an earlier stream. Opaque types
 need a layout and custom processors need an inverse. Text needs one of the
 encodings that the reader supports.
@@ -26,9 +28,11 @@ copy at: 'code' put: 513.
 copy ksBytes  "#[2 1 42]"
 ```
 
-`ksEditCopy` rereads the original input of a top-level record. Make the copy
-before editing. Use `at:put:` on the record that owns the field. This clears
-cached computations and unassigned parse instances throughout the tree.
+`ksEditCopy` rereads the original input of a top-level record at its
+original byte offset. The output includes the bytes before that offset.
+Make the copy before editing. Use `at:put:` on the record that owns the
+field. This clears cached computations and unassigned parse instances
+throughout the tree.
 Fetch a lazy record again after an edit. Changing an old reference raises
 `KSConsistencyError` if its owner has cleared or replaced that record.
 Replace a collection as a whole or edit one of its records. Direct changes
@@ -72,7 +76,8 @@ requires a member.
   element, the description path and the reason.
 - `record ksBytes` returns the checked byte array. `ksBytesOfSize:` gives
   the output stream a fixed length. Use it when the end of the stream
-  determines a length. Short values for an exact size are errors.
+  determines a length. A retry with a different size recomputes values
+  that depend on the stream size. Short values for an exact size are errors.
 - `record ksWriteOn: stream` writes to a binary stream that answers
   `position`. The caller closes it. A short transfer signals
   `KSDestinationError`. A prefix can already be in the stream.
@@ -86,12 +91,16 @@ requires a member.
 A parse instance read from a file is a lazy view of the input. Assign the
 instance or edit a field inside it to request a write. In a new record,
 supply each active parse instance or call `ksDisable:` with its name.
-Disabling an instance cancels any assignment to it.
+Disabling an instance cancels any assignment to it. The verification read
+checks active parse instances with validation rules against the output,
+even when the caller never assigned them.
 Two writes to the same bits must agree. Value instances have no bytes.
 
-Gaps and unused bits retain the source at the same offsets. Without a source
-they are zero. When the sequence ends at its original offset, the writer
-also keeps the unmodelled tail. If that offset changes, the output ends at
+Gaps and unused bits retain the source at the same offsets. Replacing a
+sized child keeps its source at that field and repetition index. Without a
+source, gaps and unused bits are zero. When the sequence ends at its
+original offset, the writer also keeps the unmodelled tail. If that
+offset changes, the output ends at
 the last write unless a size was given. Model any tail that must move.
 An unmodified compressed field can keep its bytes only after the writer
 checks that they decompress to its newly encoded contents. A different

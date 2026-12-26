@@ -55,6 +55,13 @@ KSWriterComparisonTest >> checkError: error row: row [
 			self assert: (error reason beginsWith: 'KS' , expected) description: error description ].
 	expected = 'AttributeError' ifTrue: [ self assert: (error reason includesSubstring: 'missing') ].
 	expected = 'EOFError' ifTrue: [
+			row at: 'path' ifPresent: [ :path |
+					self assert: error path equals: path.
+					self assert: (error reason endsWith: (row at: 'capacity')) description: error description ].
+			row
+				at: 'position'
+				ifPresent: [ :position |
+				self assert: (error reason includesSubstring: ('at byte {1},' format: { position })) description: error description ].
 			self
 				assert: ((error reason includesSubstring: 'invalid size') or: [ error reason includesSubstring: 'exceeds size' ])
 				description: error description ].
@@ -192,6 +199,18 @@ KSWriterComparisonTest >> tearDown [
 ]
 
 { #category : 'running' }
+KSWriterComparisonTest >> testEarlyEofIsNotTheExpectedFailure [
+
+	| row |
+	row := (STONJSON fromString: (self directory / 'cases.json') contents) detect: [ :each |
+		       (each at: 'id') endsWith: '.test_eof_exception_bits_be' ].
+	row at: 'size' put: 0.
+	#( true false ) do: [ :flag |
+			generated := flag.
+			self should: [ self checkCase: row ] raise: TestFailure ]
+]
+
+{ #category : 'running' }
 KSWriterComparisonTest >> testGenerated [
 
 	self compareGenerated: true
@@ -201,6 +220,20 @@ KSWriterComparisonTest >> testGenerated [
 KSWriterComparisonTest >> testInterpreted [
 
 	self compareGenerated: false
+]
+
+{ #category : 'running' }
+KSWriterComparisonTest >> testOpaqueContract [
+
+	| description class |
+	description := KSDescription fromFile: (KSReferences format: 'opaque_external_type') importPaths: KSReferences importPaths.
+	generated := true.
+	class := self typeFor: description.
+	{
+		description writeContract.
+		class ksWriteContract } do: [ :contract |
+			self assertEmpty: contract limitations.
+			self assert: (contract fields includesKey: 'hello_world/seq/0') ]
 ]
 
 { #category : 'running' }

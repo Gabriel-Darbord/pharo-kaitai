@@ -14,7 +14,8 @@ Class {
 		'limit',
 		'budget',
 		'source',
-		'pending'
+		'pending',
+		'changes'
 	],
 	#category : 'Kaitai-Runtime-Writing',
 	#package : 'Kaitai-Runtime',
@@ -34,6 +35,12 @@ KSWriteBuffer >> at: offset do: block [
 	saved := cursor.
 	self position: offset.
 	^ block ensure: [ cursor := saved ]
+]
+
+{ #category : 'writing' }
+KSWriteBuffer >> atSourceEnd [
+
+	^ self position = source size
 ]
 
 { #category : 'writing' }
@@ -68,9 +75,20 @@ KSWriteBuffer >> bytes: bytes [
 ]
 
 { #category : 'writing' }
+KSWriteBuffer >> changes [
+
+	^ changes
+]
+
+{ #category : 'writing' }
 KSWriteBuffer >> check: count [
 
-	(count isInteger and: [ count between: 0 and: (limit ifNil: [ 67108864 ]) ]) ifFalse: [ self error: 'invalid size or offset' ].
+	(count isInteger and: [ count >= 0 ]) ifFalse: [ self error: 'invalid size or offset' ].
+	(limit isNotNil and: [ count > limit ]) ifTrue: [
+			self error: ('invalid size at byte {1}, requested {2}, available {3}' format: {
+						 self position.
+						 (count - self position).
+						 self remaining }) ].
 	(count > 67108864 or: [ count - data size > budget value ]) ifTrue: [ self error: 'write allocation limit' ]
 ]
 
@@ -87,21 +105,13 @@ KSWriteBuffer >> cursor [
 ]
 
 { #category : 'writing' }
-KSWriteBuffer >> differsFrom: start [
-
-	start to: self position do: [ :i | (i > 0 and: [ i > source size or: [ (data at: i) ~= (source at: i) ] ]) ifTrue: [ ^ true ] ].
-	^ false
-]
-
-{ #category : 'writing' }
 KSWriteBuffer >> finish: originalEnd [
 
 	| length |
 	pending ifNotNil: [
 			pending do: [ :block | block value ].
 			pending := nil ].
-	length := limit ifNil: [ extent ].
-	(limit isNil and: [ originalEnd = self position ]) ifTrue: [ length := length max: source size ].
+	length := self lengthFor: originalEnd.
 	self reserve: length.
 	^ data first: length
 ]
@@ -123,6 +133,7 @@ KSWriteBuffer >> initialize [
 	super initialize.
 	data := #[  ].
 	mask := #[  ].
+	changes := 0.
 	cursor := 0.
 	extent := 0.
 	source := #[  ].
@@ -139,6 +150,15 @@ KSWriteBuffer >> integer: value signed: signed width: width [
 	(value isInteger and: [ value between: lower and: lower + (1 bitShift: width) - 1 ]) ifFalse: [
 		self error: 'integer out of range' ].
 	^ value bitAnd: (1 bitShift: width) - 1
+]
+
+{ #category : 'writing' }
+KSWriteBuffer >> lengthFor: originalEnd [
+
+	limit ifNotNil: [ ^ limit ].
+	^ originalEnd = self position
+		  ifTrue: [ extent max: source size ]
+		  ifFalse: [ extent ]
 ]
 
 { #category : 'writing' }
@@ -169,6 +189,12 @@ KSWriteBuffer >> original: size [
 ]
 
 { #category : 'writing' }
+KSWriteBuffer >> originalRemaining [
+
+	^ source size - self position max: 0
+]
+
+{ #category : 'writing' }
 KSWriteBuffer >> position [
 
 	^ cursor + 7 // 8
@@ -186,6 +212,7 @@ KSWriteBuffer >> put: byte mask: bits at: index [
 
 	| old |
 	old := data at: index.
+	(index > source size or: [ (((source at: index) bitXor: byte) bitAnd: bits) ~= 0 ]) ifTrue: [ changes := changes + 1 ].
 	(((old bitXor: byte) bitAnd: bits) bitAnd: (mask at: index)) = 0 ifFalse: [
 		self error: 'conflicting writes at byte ' , (index - 1) printString ].
 	data at: index put: ((old bitAnd: 255 - bits) bitOr: byte).
