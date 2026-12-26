@@ -38,6 +38,12 @@ KSInterpretedStruct >> ksArguments: anArray [
 	ksType parameters with: anArray do: [ :each :value | ksValues at: each index put: value ]
 ]
 
+{ #category : 'writing' }
+KSInterpretedStruct >> ksChooseEndian [
+
+	ksType endianSwitch ifNotNil: [ :switch | ksLittleEndian := switch isLittleIn: self ]
+]
+
 { #category : 'places' }
 KSInterpretedStruct >> ksEndOf: aField on: aStream [
 
@@ -52,6 +58,21 @@ KSInterpretedStruct >> ksEndOfElementOf: aField on: aStream [
 	(ksDetails at: aField index) addStop: aStream bitOffset
 ]
 
+{ #category : 'writing' }
+KSInterpretedStruct >> ksEnumeration: enum [
+
+	^ enum enum
+]
+
+{ #category : 'writing' }
+KSInterpretedStruct >> ksEvaluate: expression item: item [
+
+	| saved |
+	saved := ksItem.
+	ksItem := item.
+	^ [ expression evaluateIn: self ] ensure: [ ksItem := saved ]
+]
+
 { #category : 'fields' }
 KSInterpretedStruct >> ksFieldNames [
 
@@ -63,6 +84,12 @@ KSInterpretedStruct >> ksHasRead: aName [
 	"Answer whether the value of a field is there already. That of an instance may still have to be read."
 
 	^ (ksValues at: (ksType fieldNamed: aName) index) isNotNil
+]
+
+{ #category : 'writing' }
+KSInterpretedStruct >> ksIdentity [
+
+	^ ksType
 ]
 
 { #category : 'reading' }
@@ -108,6 +135,12 @@ KSInterpretedStruct >> ksKeep: aStruct [
 	(ksValues at: field index) size = aStruct ksOwnerIndex ifTrue: [ (ksValues at: field index) add: aStruct ]
 ]
 
+{ #category : 'writing' }
+KSInterpretedStruct >> ksLayout [
+
+	^ KSWriteLayout new fieldsOf: ksType
+]
+
 { #category : 'reading' }
 KSInterpretedStruct >> ksReadFields [
 
@@ -122,6 +155,12 @@ KSInterpretedStruct >> ksReadFields [
 KSInterpretedStruct >> ksRecordsPositions [
 
 	^ ksBounds isNotNil
+]
+
+{ #category : 'writing' }
+KSInterpretedStruct >> ksSet: name to: value [
+
+	ksValues at: (ksType fieldNamed: name) index put: value
 ]
 
 { #category : 'accessing' }
@@ -181,6 +220,15 @@ KSInterpretedStruct >> ksType [
 KSInterpretedStruct >> ksTypeName [
 
 	^ ksType name
+]
+
+{ #category : 'writing' }
+KSInterpretedStruct >> ksValidate: rules item: item [
+
+	| saved |
+	saved := ksItem.
+	ksItem := item.
+	[ rules do: [ :rule | rule check: item in: self ] ] ensure: [ ksItem := saved ]
 ]
 
 { #category : 'reading' }

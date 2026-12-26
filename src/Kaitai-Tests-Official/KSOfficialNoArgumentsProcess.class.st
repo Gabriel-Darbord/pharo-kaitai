@@ -20,3 +20,9 @@ KSOfficialNoArgumentsProcess >> decode: aByteArray [
 
 	^ '_' asByteArray , aByteArray , '_' asByteArray
 ]
+
+{ #category : 'processing' }
+KSOfficialNoArgumentsProcess >> encode: bytes [
+
+	^ bytes allButFirst allButLast
+]

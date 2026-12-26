@@ -7,14 +7,52 @@ variable `KAITAI_REFERENCES` can name another folder.
 | Baseline group | Needs | Checks |
 | --- | --- | --- |
 | `Tests` | nothing | the parts of the project |
-| `Official` | `scripts/fetch-references.sh` | the official tests, and that every format of the library loads |
-| `Files` | `scripts/fetch-real-files.sh` | real files, damaged files, planted faults |
+| `Official` | `scripts/fetch-writer.sh` | official reader and writer tests, and every format of the library |
+| `Files` | the three setup commands below | real files, damaged files, seeded writes, planted faults |
 
 `scripts/fetch-real-files.sh` also needs Java and Python 3. They run the
 official compiler for the comparison. The library itself never uses them.
 
 CI runs `Tests` and `Official` on every Pharo version of the badge, and `Files`
 on Pharo 14.
+
+## Writing
+
+Run the setup commands from the repository root before loading the test
+groups. The first command is enough for the Official group.
+
+```sh
+scripts/fetch-writer.sh
+scripts/fetch-real-files.sh
+python3 -I scripts/cross-write.py
+```
+
+After running Official, run `python3 -I scripts/check-writer.py`. After
+Files, run `python3 -I scripts/cross-write.py check`. CI does both.
+
+- [The writer report](writing.md#reference-writer) explains the Python
+  outcomes. The runner captures manual values at the test boundary and
+  expected bytes at the assertion. It passes no Python code to Pharo.
+  Both Pharo paths report by ID in `references/writer`. Each rejected
+  input must fail a write check. Each skipped round trip must fail to read.
+- The round trips compare field dumps after forcing instances. Python
+  also reads the Pharo output and compares it with the original. For
+  `cast_to_top` and `switch_repeat_expr_invalid`, Python cannot finish the
+  original dump. These two require the known error and identical bytes.
+- The seeded exchange varies byte order, signedness, integer width and
+  bit order. Python writes each input. Pharo checks all fields, including
+  computed fields, edits a nested number or constructs a new record, then
+  rejects an out-of-range twin. Python checks the result and compares
+  unaffected bytes by offset. A difference names the case and field tree
+  or offset.
+- Both Pharo paths must reproduce each readable manifest file byte for
+  byte. `KSRealWriteTest>>failedReads` names each rejected input and error.
+  Two ZIP files end inside an extra field. The ICC file and the profile
+  inside one PNG have the wrong major version. One NITF file has invalid
+  UTF-8 and another has a different signature. The event log and tracker
+  module end before a required field. A new success also fails this list.
+- The writer fault tests reverse bit order, suppress invalidation of a
+  cached length and reuse a raw substream after changing its contents.
 
 ## The official tests
 
