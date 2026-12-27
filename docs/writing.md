@@ -10,8 +10,10 @@ Give the value of every active field, including lengths and counts. Use a
 collection for a repetition. Give parameters in declaration order. The
 description supplies fixed contents, including positioned constants. The
 writer evaluates conditions and repeat counts at the field's output
-position. It reserves space for counted constants from the shared write
-budget. For a repetition that ends at a condition or the end of
+position. During construction, an unconditional counted constant can
+supply its size to a later type argument without allocating every copy.
+The writer reserves space for the copies from the shared write budget.
+For a repetition that ends at a condition or the end of
 the stream, supply the collection. A value instance is computed. A parse
 instance is a separate field and can refer to an earlier stream. Opaque types
 need a layout and custom processors need an inverse. Text needs one of the
@@ -31,7 +33,8 @@ copy ksBytes  "#[2 1 42]"
 ```
 
 `ksEditCopy` rereads the original input of a top-level record at its
-original bit offset. The output preserves earlier bytes and unused bits.
+original bit offset. The output preserves earlier bytes and unused bits,
+even when the previous read took bits from the other end of the byte.
 Make the copy before editing. Use `at:put:` on the record that owns the
 field. This clears cached computations and unassigned parse instances
 throughout the tree.
@@ -94,9 +97,10 @@ A parse instance read from a file is a lazy view of the input. Assign the
 instance or edit a field inside it to request a write. In a new record,
 supply each active parse instance or call `ksDisable:` with its name.
 Disabling an instance cancels any assignment to it. The verification read
-checks active parse instances with validation rules against the output,
-including rules inside nested records. This can reject input whose sequence
-parsed successfully if a lazy field fails when read.
+follows active parse instances, including nested views, even without
+explicit validation rules. An offset outside the output can therefore
+fail a write after the sequence parsed successfully. An inactive instance
+does not need a registered opaque type.
 Two writes to the same bits must agree. Value instances have no bytes.
 
 Gaps and unused bits retain the source at the same offsets. Replacing a
@@ -105,6 +109,13 @@ the sources of nested children. Without a source, gaps and unused bits
 are zero. When the sequence ends at its original offset, the writer also
 keeps the unmodelled tail. If that offset changes, the output ends at the
 last write unless a size was given. Model any tail that must move.
+
+An absent optional terminator can stay absent at the end of the stream.
+If another field now follows, the writer adds the separator. When a
+positioned write grows a terminated child, the writer places the next
+field again using the new length. It rejects a layout that still changes
+after eight passes.
+
 An unmodified compressed field can keep its bytes only after the writer
 checks that they decompress to its newly encoded contents. A different
 compressed length can require an explicit change to a size field.

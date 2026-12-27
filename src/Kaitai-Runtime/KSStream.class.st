@@ -29,7 +29,7 @@ Class {
 		'bitCount',
 		'session',
 		'writingSize',
-		'pendingBig'
+		'pendingLow'
 	],
 	#category : 'Kaitai-Runtime-Streams',
 	#package : 'Kaitai-Runtime',
@@ -131,14 +131,14 @@ KSStream >> copyFrom: first to: end [
 { #category : 'writing' }
 KSStream >> duringWrite: block [
 
-	| saved count pending previousSize big |
-	big := pendingBig.
+	| saved count pending previousSize low |
+	low := pendingLow.
 	previousSize := writingSize.
 	saved := position.
 	count := bitCount.
 	pending := bits.
 	^ block ensure: [
-			  pendingBig := big.
+			  pendingLow := low.
 			  writingSize := previousSize.
 			  position := saved.
 			  bitCount := count.
@@ -229,6 +229,7 @@ KSStream >> initialize [
 
 	super initialize.
 	bits := 0.
+	pendingLow := 0.
 	bitCount := 0
 ]
 
@@ -247,9 +248,12 @@ KSStream >> offset [
 ]
 
 { #category : 'writing' }
-KSStream >> pendingBig [
+KSStream >> pendingLow [
+	"Number of bits taken from the low end of the pending byte."
 
-	^ pendingBig
+	^ bitCount = 0
+		  ifTrue: [ 0 ]
+		  ifFalse: [ pendingLow ]
 ]
 
 { #category : 'positioning' }
@@ -292,7 +296,6 @@ KSStream >> readBitsBe: width [
 	"Answer the next width bits, of which the first ones are the high bits of the current byte."
 
 	| missing result byteCount index |
-	pendingBig := true.
 	missing := width - bitCount.
 	missing <= 0 ifTrue: [
 			result := bits bitShift: missing.
@@ -306,6 +309,7 @@ KSStream >> readBitsBe: width [
 	result := bits.
 	1 to: byteCount do: [ :each | result := (result bitShift: 8) + (bytes at: index + each) ].
 	bitCount := byteCount * 8 - missing.
+	pendingLow := 0.
 	bits := result bitAnd: (1 bitShift: bitCount) - 1.
 	^ result bitShift: 0 - bitCount
 ]
@@ -315,11 +319,11 @@ KSStream >> readBitsLe: width [
 	"Answer the next width bits, of which the first ones are the low bits of the current byte."
 
 	| missing result byteCount index |
-	pendingBig := false.
 	missing := width - bitCount.
 	missing <= 0 ifTrue: [
 			result := bits bitAnd: (1 bitShift: width) - 1.
 			bits := bits bitShift: 0 - width.
+			pendingLow := pendingLow + width.
 			bitCount := 0 - missing.
 			^ result ].
 	byteCount := missing + 7 // 8.
@@ -330,6 +334,7 @@ KSStream >> readBitsLe: width [
 	byteCount to: 1 by: -1 do: [ :each | result := (result bitShift: 8) + (bytes at: index + each) ].
 	result := (result bitShift: bitCount) + bits.
 	bitCount := byteCount * 8 - missing.
+	pendingLow := 8 - bitCount.
 	bits := result bitShift: 0 - width.
 	^ result bitAnd: (1 bitShift: width) - 1
 ]
@@ -514,15 +519,13 @@ KSStream >> remaining [
 ]
 
 { #category : 'writing' }
-KSStream >> resumeAtBit: offset big: big [
+KSStream >> resumeAtBit: offset low: low [
 
-	| used |
+	| high |
 	self position: offset // 8.
-	used := offset \\ 8.
-	used = 0 ifTrue: [ ^ self ].
-	big
-		ifTrue: [ self readBitsBe: used ]
-		ifFalse: [ self readBitsLe: used ]
+	high := offset \\ 8 - low.
+	high > 0 ifTrue: [ self readBitsBe: high ].
+	low > 0 ifTrue: [ self readBitsLe: low ]
 ]
 
 { #category : 'accessing' }

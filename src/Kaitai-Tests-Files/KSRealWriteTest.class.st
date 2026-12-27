@@ -52,6 +52,31 @@ KSRealWriteTest >> defaultTimeLimit [
 ]
 
 { #category : 'tests' }
+KSRealWriteTest >> failedPositions [
+
+	| column |
+	column := {
+		          'root_page.cells[0].body'.
+		          'root_page.cells[0].body.payload.column_contents[3].as_str'.
+		          KSEvaluationError }.
+	^ Dictionary newFrom: {
+			  ('sqlite3-d94f4b99c88c' -> column).
+			  ('sqlite3-6fa1cce13bbb' -> column).
+			  ('pcf_font-06f927ae0c6c' -> {
+				   'tables[0].body'.
+				   'tables[0].body.props[71].ofs_name'.
+				   KSEndOfStreamError }).
+			  ('jpeg-360eb3ce6653' -> {
+				   'segments[2].data.body.data.body.ifd0.fields[8].sub_ifd.next_ifd'.
+				   'segments[2].data.body.data.body.ifd0.fields[8].sub_ifd.next_ifd.num_fields'.
+				   KSEndOfStreamError }).
+			  ('tga-1c65919a1482' -> {
+				   'footer.ext_area'.
+				   'footer.ext_area.author_name'.
+				   KSEncodingError }) }
+]
+
+{ #category : 'tests' }
 KSRealWriteTest >> failedReads [
 
 	^ Dictionary newFrom: {
@@ -74,9 +99,9 @@ KSRealWriteTest >> failedViews [
 				   'root_dir.records[5].last_write_time.date.day'.
 				   KSValidationLessThanError }).
 			  ('lvm2-565f564cd35e' -> {
-				   'pv.label.volume_header.metadata_area_descriptors[216].data'.
-				   'pv.label.volume_header.metadata_area_descriptors[216].data'.
-				   KSEndOfStreamError }).
+				   'pv.label.volume_header.data_area_descriptors[2].data'.
+				   'pv.label.volume_header.data_area_descriptors[2].data'.
+				   KSEncodingError }).
 			  ('ttf-c7f3aec753c2' -> {
 				   'directory_table[18].value'.
 				   'directory_table[18].value.format20.glyph_names[0].length'.
@@ -97,6 +122,7 @@ KSRealWriteTest >> testRealWrites [
 	| remaining |
 	remaining := self failedReads.
 	remaining addAll: self failedViews.
+	remaining addAll: self failedPositions.
 	self assert: KSRealFile all size equals: 95.
 	KSRealFile all do: [ :file |
 			| expected bytes |

@@ -41,6 +41,23 @@ instances:
 ]
 
 { #category : 'tests' }
+KSWriteTest >> testActivateTail [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: tag, type: u1}
+ - {id: data, terminator: 0, eos-error: false}
+ - {id: tail, type: u1, if: tag == 1}'
+		do: [ :r |
+				r ksReadFrom: (KSStream on: #[ 0 65 66 ]).
+				r
+					at: 'tag' put: 1;
+					at: 'tail' put: 4.
+				self assert: r ksBytes equals: #[ 1 65 66 0 4 ] ]
+]
+
+{ #category : 'tests' }
 KSWriteTest >> testBitOrderAndGaps [
 
 	| record |
@@ -81,7 +98,8 @@ types:
    - {id: data, contents: ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef, repeat: expr, repeat-expr: 1000}'
 		do: [ :r |
 				r ksBuild: (Dictionary newFrom: { ('parts' -> ((1 to: 4) collect: [ :i | Dictionary new ])) }) arguments: #(  ).
-				self deny: ((r at: 'parts') first ksHasRead: 'data').
+				self assert: ((r at: 'parts') first at: 'data') class equals: KSRepeatedContents.
+				self assert: ((r at: 'parts') first at: 'data') size equals: 1000.
 				self assert: r ksBytes size equals: 128000 ]
 ]
 
@@ -197,6 +215,25 @@ instances:
 	self assert: (contract fields at: 'sample/seq/0') equals: '_unnamed0 (fixed contents)'.
 	self assert: (contract fields at: 'sample/instances/total') equals: 'computed, read only'.
 	self assert: (contract limitations at: 'sample/seq/1') equals: 'no inverse for custom'
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testDanglingPosition [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: offset, type: u1}
+instances:
+ view: {pos: offset, type: u1}'
+		do: [ :r |
+				| file |
+				r ksReadFrom: (KSStream on: #[ 1 42 ]).
+				self assert: (r at: 'view') equals: 42.
+				r at: 'offset' put: 2.
+				file := FileSystem memory root / 'out'.
+				self should: [ r ksWriteFile: file ] raise: KSConsistencyError withExceptionDo: [ :e | self assert: e path equals: 'view' ].
+				self deny: file exists ]
 ]
 
 { #category : 'tests' }
@@ -322,6 +359,68 @@ KSWriteTest >> testGeneratedContract [
 ]
 
 { #category : 'tests' }
+KSWriteTest >> testGrowDelimitedChild [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: a, type: u1}
+ - {id: data, terminator: 0, type: part}
+ - {id: tail, type: u1}
+types:
+ part:
+  seq:
+   - {id: x, type: u1}
+instances:
+ last: {io: data._io, pos: 1, type: u1}'
+		do: [ :r |
+				r
+					ksBuild: (Dictionary newFrom: {
+								 ('a' -> 7).
+								 ('data' -> (Dictionary newFrom: { ('x' -> 1) })).
+								 ('tail' -> 3).
+								 ('last' -> 9) })
+					arguments: #(  ).
+				self assert: r ksBytes equals: #[ 7 1 9 0 3 ] ]
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testInactiveOpaqueInstance [
+
+	self
+		using: 'meta: {id: pack, ks-opaque-types: true}
+seq:
+ - {id: n, type: u1}
+instances:
+ view: {if: n == 1, pos: 1, type: unknown_part}'
+		do: [ :r |
+				r ksReadFrom: (KSStream on: #[ 0 ]).
+				self assert: (r at: 'view') isNil.
+				self assert: r ksBytes equals: #[ 0 ] ]
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testInstanceOwnerPosition [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: a, type: u1}
+ - {id: body, size: 2, type: part}
+types:
+ part:
+  seq:
+   - {id: x, type: u1}
+instances:
+ last: {io: body._io, pos: 1, type: u1, valid: {expr: _io.pos == 3}}'
+		do: [ :r |
+				r ksReadFrom: (KSStream on: #[ 7 1 2 ]).
+				self assert: (r at: 'last') equals: 2.
+				r at: 'last' put: 3.
+				self assert: r ksBytes equals: #[ 7 1 3 ] ]
+]
+
+{ #category : 'tests' }
 KSWriteTest >> testInvalidatedChild [
 
 	| description class |
@@ -431,6 +530,22 @@ instances:
 ]
 
 { #category : 'tests' }
+KSWriteTest >> testLittleEndianPrefix [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: a, type: b5be}'
+		do: [ :r |
+				r ksReadFrom: ((KSStream on: #[ 5 92 ])
+						 readBitsLe: 3;
+						 yourself).
+				self assert: r ksBytes equals: #[ 5 92 ].
+				r at: 'a' put: 3.
+				self assert: r ksBytes equals: #[ 29 92 ] ]
+]
+
+{ #category : 'tests' }
 KSWriteTest >> testMidByteStart [
 
 	self
@@ -476,6 +591,45 @@ seq:
 ]
 
 { #category : 'tests' }
+KSWriteTest >> testMixedBitPrefix [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: a, type: b3be}'
+		do: [ :r |
+				r ksReadFrom: ((KSStream on: #[ 165 92 ])
+						 readBitsLe: 3;
+						 readBitsBe: 2;
+						 yourself).
+				self assert: (r ksEditCopy at: 'a') equals: 4.
+				self assert: r ksBytes equals: #[ 165 92 ].
+				r at: 'a' put: 1.
+				self assert: r ksBytes equals: #[ 141 92 ] ]
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testMoveLazyChild [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: offset, type: u1}
+instances:
+ view: {pos: offset, size: 2, type: part}
+types:
+ part:
+  seq:
+   - {id: x, type: u1}'
+		do: [ :r |
+				r ksReadFrom: (KSStream on: #[ 1 42 100 ]).
+				r
+					at: 'offset' put: 3;
+					at: 'view' put: (Dictionary newFrom: { ('x' -> 7) }).
+				self assert: r ksBytes equals: #[ 3 42 100 7 0 ] ]
+]
+
+{ #category : 'tests' }
 KSWriteTest >> testNonzeroStart [
 
 	self
@@ -489,6 +643,22 @@ seq:
 				self assert: (r ksEditCopy at: 'a') equals: 7.
 				r at: 'a' put: 8.
 				self assert: r ksBytes equals: #[ 91 8 92 ] ]
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testOppositeBitOrder [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: a, type: b5le}'
+		do: [ :r |
+				r ksReadFrom: ((KSStream on: #[ 160 92 77 ])
+						 readBitsBe: 3;
+						 yourself).
+				self assert: r ksBytes equals: #[ 160 92 77 ].
+				r at: 'a' put: 3.
+				self assert: r ksBytes equals: #[ 163 92 77 ] ]
 ]
 
 { #category : 'tests' }
@@ -556,6 +726,22 @@ seq:
 ]
 
 { #category : 'tests' }
+KSWriteTest >> testPreviewInactiveField [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: tag, type: u1}
+ - {id: data, size: 2, if: tag == 1}'
+		do: [ :r |
+				r ksReadFrom: (KSStream on: #[ 1 42 100 ]).
+				r
+					at: 'tag' put: 0;
+					at: 'data' put: nil.
+				self assert: ((KSWritePreview new textFor: r) lines includes: 'data') ]
+]
+
+{ #category : 'tests' }
 KSWriteTest >> testPreviewRemoval [
 
 	self
@@ -599,6 +785,25 @@ types:
 ]
 
 { #category : 'tests' }
+KSWriteTest >> testRepairLazyChild [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: offset, type: u1}
+instances:
+ view: {pos: offset, size: 2, type: part}
+types:
+ part:
+  seq:
+   - {id: x, type: u1, valid: 7}'
+		do: [ :r |
+				r ksReadFrom: (KSStream on: #[ 1 42 100 ]).
+				r at: 'view' put: (Dictionary newFrom: { ('x' -> 7) }).
+				self assert: r ksBytes equals: #[ 1 7 100 ] ]
+]
+
+{ #category : 'tests' }
 KSWriteTest >> testRepeatedConstants [
 
 	self
@@ -608,6 +813,33 @@ seq:
 		do: [ :r |
 				r ksBuild: Dictionary new arguments: #(  ).
 				self assert: r ksBytes equals: 'ABCABC' asByteArray ]
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testRepeatedConstantsArgument [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: n, type: u1}
+ - {id: items, contents: ABC, repeat: expr, repeat-expr: n}
+ - {id: body, type: "part(items.size)"}
+instances:
+ total: {value: items.size}
+types:
+ part:
+  params:
+   - {id: len, type: u1}
+  seq:
+   - {id: text, size: len}'
+		do: [ :r |
+				r
+					ksBuild: (Dictionary newFrom: {
+								 ('n' -> 2).
+								 ('body' -> (Dictionary newFrom: { ('text' -> #[ 9 10 ]) })) })
+					arguments: #(  ).
+				self assert: r ksBytes equals: #[ 2 65 66 67 65 66 67 9 10 ].
+				self assert: (r at: 'total') equals: 2 ]
 ]
 
 { #category : 'tests' }
@@ -650,6 +882,26 @@ types:
 ]
 
 { #category : 'tests' }
+KSWriteTest >> testReplaceUnterminated [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: data, size-eos: true, type: part}
+types:
+ part:
+  seq:
+   - {id: x, type: u1}
+   - {id: text, terminator: 0, eos-error: false}'
+		do: [ :r |
+				r ksReadFrom: (KSStream on: #[ 7 65 66 ]).
+				r at: 'data' put: (Dictionary newFrom: {
+							 ('x' -> 8).
+							 ('text' -> #[ 65 66 ]) }).
+				self assert: r ksBytes equals: #[ 8 65 66 ] ]
+]
+
+{ #category : 'tests' }
 KSWriteTest >> testReplacementKeepsGaps [
 
 	self
@@ -686,6 +938,34 @@ instances:
 				self should: [ r ksBytesOfSize: 1 ] raise: KSConsistencyError.
 				self assert: (r ksBytesOfSize: 2) equals: #[ 1 2 ].
 				self assert: (r at: 'total') equals: 0 ]
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testSharedViewWithDifferentParents [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: parts, type: part, repeat: expr, repeat-expr: 2}
+types:
+ part:
+  seq:
+   - {id: offset, type: u1}
+  instances:
+   view: {pos: 0, type: header}
+ header:
+  seq:
+   - {id: x, type: u1}
+  instances:
+   child: {pos: _parent.offset, type: u1}'
+		do: [ :r |
+				r ksReadFrom: (KSStream on: #[ 0 1 ]).
+				self assert: r ksBytes equals: #[ 0 1 ].
+				(r at: 'parts') second at: 'offset' put: 2.
+				self
+					should: [ r ksBytes ]
+					raise: KSConsistencyError
+					withExceptionDo: [ :e | self assert: e path equals: 'parts[1].view.child' ] ]
 ]
 
 { #category : 'tests' }

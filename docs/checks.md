@@ -54,10 +54,13 @@ Files, run `python3 -I scripts/cross-write.py check`. CI does both.
   inside one PNG have the wrong major version. One NITF file has invalid
   UTF-8 and another has a different signature. The event log and tracker
   module end before a required field. A new success also fails this list.
-- `KSRealWriteTest>>failedViews` lists files whose sequence parses but
-  whose lazy records fail validation or run out of bytes. The VFAT date
+- `KSRealWriteTest>>failedViews` and `failedPositions` list files whose
+  sequence parses but whose lazy records fail to read. The VFAT date
   has day zero. The PCX palette and S3M instrument have different signatures.
-  The LVM2 metadata and a TrueType glyph name exceed the available data.
+  The LVM2 data and TGA author name contain invalid text. A TrueType
+  glyph name, a PCF property and a JPEG Exif directory need more bytes
+  than the file provides. Two SQLite files fail when reading a column
+  as text.
   The Python dump must report an error on the same view. Both Pharo paths
   must fail when reading that view from the original and reject the write
   at the same field.

@@ -15,6 +15,25 @@ Class {
 }
 
 { #category : 'writing' }
+KSWritePreview >> absent: field of: struct [
+
+	| old |
+	super absent: field of: struct.
+	(before isNil or: [ fields size >= 256 ]) ifTrue: [ ^ self ].
+	old := [ before valueAt: struct ksPath ]
+		       on: Error
+		       do: [ :ignored | nil ].
+	old ifNotNil: [ fields add: struct ksPath ]
+]
+
+{ #category : 'writing' }
+KSWritePreview >> attempt: root size: length [
+
+	fields := OrderedCollection new.
+	^ super attempt: root size: length
+]
+
+{ #category : 'writing' }
 KSWritePreview >> changesFrom: original to: output on: out [
 
 	| count |
@@ -85,7 +104,6 @@ KSWritePreview >> shortened: item at: path [
 KSWritePreview >> textFor: record [
 
 	| original output |
-	fields := OrderedCollection new.
 	record ksStream size > 67108864 ifTrue: [ ^ 'source exceeds write limit' ].
 	original := record ksStream contents.
 	output := [

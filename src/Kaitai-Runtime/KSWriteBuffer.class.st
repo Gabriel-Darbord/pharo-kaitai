@@ -15,7 +15,8 @@ Class {
 		'budget',
 		'source',
 		'pending',
-		'changes'
+		'changes',
+		'low'
 	],
 	#category : 'Kaitai-Runtime-Writing',
 	#package : 'Kaitai-Runtime',
@@ -31,36 +32,35 @@ KSWriteBuffer >> align [
 { #category : 'writing' }
 KSWriteBuffer >> at: offset do: block [
 
-	| saved |
+	| saved previousLow |
+	previousLow := low.
 	saved := cursor.
 	self position: offset.
-	^ block ensure: [ cursor := saved ]
-]
-
-{ #category : 'writing' }
-KSWriteBuffer >> atSourceEnd [
-
-	^ self position = source size
+	^ block ensure: [
+			  low := previousLow.
+			  cursor := saved ]
 ]
 
 { #category : 'writing' }
 KSWriteBuffer >> bits: number width: width big: big [
+	"Match the reader. Both orders take from the remaining interval of the same byte."
 
 	(number isInteger and: [ number >= 0 and: [ number highBit <= width ] ]) ifFalse: [ self error: 'bit value out of range' ].
 	self reserve: cursor + width + 7 // 8.
 	1 to: width do: [ :i |
-			| bit shift offset |
+			| bit used index offset |
 			offset := cursor + i - 1.
-			shift := offset \\ 8.
+			used := offset \\ 8.
+			used = 0 ifTrue: [ low := 0 ].
 			bit := 1 bitShift: (big
-					        ifTrue: [ 7 - shift ]
-					        ifFalse: [ shift ]).
-			self
-				put: (number bitAt: (big
-							  ifTrue: [ width - i + 1 ]
-							  ifFalse: [ i ])) * bit
-				mask: bit
-				at: offset // 8 + 1 ].
+					        ifTrue: [ 7 - used + low ]
+					        ifFalse: [ low ]).
+			index := big
+				         ifTrue: [ width - i + 1 ]
+				         ifFalse: [
+						         low := low + 1.
+						         i ].
+			self put: (number bitAt: index) * bit mask: bit at: offset // 8 + 1 ].
 	cursor := cursor + width
 ]
 
@@ -102,6 +102,12 @@ KSWriteBuffer >> completeWith: block [
 KSWriteBuffer >> cursor [
 
 	^ cursor
+]
+
+{ #category : 'accessing' }
+KSWriteBuffer >> extent [
+
+	^ extent
 ]
 
 { #category : 'writing' }
@@ -272,8 +278,9 @@ KSWriteBuffer >> source: bytes limit: size budget: allowance [
 ]
 
 { #category : 'writing' }
-KSWriteBuffer >> startAtBit: offset [
+KSWriteBuffer >> startAtBit: offset low: consumed [
 
 	self check: offset + 7 // 8.
-	cursor := offset
+	cursor := offset.
+	low := consumed
 ]
