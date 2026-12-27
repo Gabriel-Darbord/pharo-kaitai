@@ -26,11 +26,17 @@ checksum_of() {
 # get ADDRESS CHECKSUM FILE
 get() {
   if [ -f "$3" ] && [ "$(checksum_of "$3")" = "$2" ]; then return; fi
-  curl --fail --silent --show-error --location --retry 5 --retry-all-errors --output "$3.part" "$1"
+  curl --fail --silent --show-error --location --retry 5 --retry-all-errors --output "$3.part" "$1" || {
+    local status=$?
+    echo "Failed to download $1" >&2
+    rm -f "$3.part"
+    return "$status"
+  }
   local found
   found="$(checksum_of "$3.part")"
   if [ "$found" != "$2" ]; then
     echo "$1 has the checksum $found, expected $2" >&2
+    rm -f "$3.part"
     return 1
   fi
   mv "$3.part" "$3"

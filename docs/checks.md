@@ -105,6 +105,12 @@ version 0.11, makes Python classes from the same descriptions.
 its place in the file. `KSValueDump` writes the same text from Pharo, and the
 tests compare the two line by line.
 
+CI caches only the downloaded files. Each file has its SHA-256 as its
+name, so a change to the table can reuse files from the previous run.
+The script checks every row on every run. It downloads a file again if it
+is missing or its checksum differs. If it cannot get the expected bytes,
+it prints the address and fails the job.
+
 - The interpreter must have the same values and the same places. Generated
   classes must have the same values.
 - When Python stops with an error, Pharo must stop too, after the same values.

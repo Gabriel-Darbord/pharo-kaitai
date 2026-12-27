@@ -54,6 +54,14 @@ jobs:
       - uses: hpi-swa/setup-smalltalkCI@bd371622e26479466c994aa017a562df71b26957 # 1.6.4
         with:
           smalltalk-image: Pharo64-14
+      # Each file is named by its SHA-256. Even on a cache hit the script
+      # checks every row and fetches any missing or damaged file.
+      - name: Restore real files by checksum
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.KAITAI_REFERENCES }}/real/files
+          key: real-files-v1-${{ hashFiles('scripts/real-files.tsv') }}
+          restore-keys: real-files-v1-
       - name: Read the files with the official compiler
         run: scripts/fetch-real-files.sh
       - run: scripts/fetch-writer.sh

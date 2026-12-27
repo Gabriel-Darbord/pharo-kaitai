@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reuse real files in CI after checking their checksums. Report the address
+  when a download fails.
 - Build and edit binary records with interpreted or generated classes.
   Check the record, preview changes and write bytes, a stream or a file.
 - Compare both writers with the pinned Python suite and seeded records.
