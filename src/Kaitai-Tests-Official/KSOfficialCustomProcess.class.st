@@ -24,3 +24,13 @@ KSOfficialCustomProcess >> decode: aByteArray [
 		       ifFalse: [ arguments first negated ].
 	^ aByteArray collect: [ :each | each + key \\ 256 ]
 ]
+
+{ #category : 'processing' }
+KSOfficialCustomProcess >> encode: bytes [
+
+	| key |
+	key := arguments second
+		       ifTrue: [ arguments first ]
+		       ifFalse: [ arguments first negated ].
+	^ bytes collect: [ :byte | byte - key \\ 256 ]
+]

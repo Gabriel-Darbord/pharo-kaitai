@@ -24,6 +24,16 @@ KSGeneratedStruct class >> isOpaqueType [
 	^ false
 ]
 
+{ #category : 'writing' }
+KSGeneratedStruct class >> ksWriteContract [
+	"Describe reachable generated types without loading the compiler."
+
+	| contract |
+	contract := KSWriteContract new.
+	contract addType: self seen: IdentitySet new.
+	^ contract
+]
+
 { #category : 'reading' }
 KSGeneratedStruct >> ksElement: anInteger on: aStream do: aBlock [
 

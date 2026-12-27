@@ -2,8 +2,9 @@
 
 ## Not there
 
-- **Writing.** The official compiler can write fields back to bytes for Java
-  and Python. This project only reads.
+- **Automatic repair.** [Writing](writing.md) checks lengths, offsets, counts
+  and selected types. It cannot infer a missing inverse or an opaque layout.
+  It does not compute checksums for the caller.
 - **Reading a part of a large file.** The whole file is read into memory first.
 - **Two encodings.** Texts in Big5 and EUC-KR give a `KSUnknownEncodingError`
   when they are read. The rest of the file can still be read, if the text is in

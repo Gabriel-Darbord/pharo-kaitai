@@ -1,0 +1,8 @@
+2f15891fcae7aad30a3892194fb2abb6224cf7ce5d2bd90fba7f1c48682fca21 org/scala-lang/scala-compiler/2.13.18/scala-compiler-2.13.18.jar
+4e85d96ff7bc7dc627985523c3541b9917aaa08e956391380c42db21a2c4e5a0 org/scala-lang/scala-library/2.13.18/scala-library-2.13.18.jar
+6935ff1982b2ac93d695f15aa66921be2f602921277afe002f018fd8c7d6e29b org/scala-lang/scala-reflect/2.13.18/scala-reflect-2.13.18.jar
+ff3f37dad0f89c9cff494cb984edc122a3c282f063790949e825ae039dcad9d5 com/lihaoyi/fastparse_2.13/3.1.1/fastparse_2.13-3.1.1.jar
+7ce9b8c285a04280374d739d7b799408b2cfa40cc3173960848aec9ee8450fed com/lihaoyi/sourcecode_2.13/0.4.0/sourcecode_2.13-0.4.0.jar
+bd93f278047bb533da70b42d2b21dc297d946bab86a4fe844c200b4db8d174b5 com/lihaoyi/geny_2.13/1.1.0/geny_2.13-1.1.0.jar
+2e5037bda974630b046794274e344273919abf4727acfcd86352617dce68f82b com/github/scopt/scopt_2.13/4.1.0/scopt_2.13-4.1.0.jar
+880c9d896e4b74a06c549c15ca496450165d6909fa15d7e662bee8f6a66d7afa org/yaml/snakeyaml/2.0/snakeyaml-2.0.jar

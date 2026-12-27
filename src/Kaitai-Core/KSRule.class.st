@@ -60,6 +60,12 @@ KSRule >> expressions [
 ]
 
 { #category : 'accessing' }
+KSRule >> path [
+
+	^ path
+]
+
+{ #category : 'accessing' }
 KSRule >> selector [
 
 	^ selector

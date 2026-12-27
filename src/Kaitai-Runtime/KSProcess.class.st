@@ -24,6 +24,41 @@ Class {
 	#tag : 'Processes'
 }
 
+{ #category : 'processing' }
+KSProcess class >> decode: bytes name: processName arguments: values session: session [
+
+	processName = 'zlib' ifTrue: [ ^ self zlib: bytes session: session ].
+	processName = 'xor' ifTrue: [ ^ self xor: bytes with: values first ].
+	processName = 'rol' ifTrue: [ ^ self rol: bytes by: values first ].
+	processName = 'ror' ifTrue: [ ^ self ror: bytes by: values first ].
+	^ self process: bytes with: processName arguments: values
+]
+
+{ #category : 'testing' }
+KSProcess class >> hasInverse: aName [
+
+	^ (#( 'rol' 'ror' 'xor' 'zlib' ) includes: aName) or: [
+		  (self named: aName) ifNil: [ false ] ifNotNil: [ :routine | routine canUnderstand: #encode: ] ]
+]
+
+{ #category : 'processing' }
+KSProcess class >> inverse: bytes name: processName arguments: args [
+
+	| dest routine |
+	processName = 'xor' ifTrue: [ ^ self xor: bytes with: args first ].
+	processName = 'rol' ifTrue: [ ^ self ror: bytes by: args first ].
+	processName = 'ror' ifTrue: [ ^ self rol: bytes by: args first ].
+	processName = 'zlib' ifTrue: [
+			dest := ByteArray new writeStream.
+			(ZLibWriteStream on: dest)
+				nextPutAll: bytes;
+				close.
+			^ dest contents ].
+	(self hasInverse: processName) ifFalse: [ KSProcessError signal: 'no inverse for ' , processName ].
+	routine := (self named: processName) new setArguments: args.
+	^ routine encode: bytes
+]
+
 { #category : 'accessing' }
 KSProcess class >> named: aName [
 	"Answer the subclass that has this process name, or nil."

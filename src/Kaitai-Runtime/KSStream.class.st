@@ -27,7 +27,9 @@ Class {
 		'position',
 		'bits',
 		'bitCount',
-		'session'
+		'session',
+		'writingSize',
+		'pendingLow'
 	],
 	#category : 'Kaitai-Runtime-Streams',
 	#package : 'Kaitai-Runtime',
@@ -69,6 +71,16 @@ KSStream class >> onFile: aFileReference [
 	^ self on: (aFileReference asFileReference binaryReadStreamDo: [ :in | in upToEnd ])
 ]
 
+{ #category : 'writing' }
+KSStream >> adoptSourceFrom: verified [
+	"Retain the stream identity and read limits shared by the user's records."
+
+	bytes := verified bytes.
+	start := verified offset - verified position.
+	limit := start + verified size.
+	self resumeAtBit: verified relativeBitOffset low: verified pendingLow
+]
+
 { #category : 'private' }
 KSStream >> advance: anInteger [
 	"Move over a number of bytes, and answer the index before the first of them. No byte at all can be read everywhere, also behind my end."
@@ -95,7 +107,7 @@ KSStream >> align [
 { #category : 'testing' }
 KSStream >> atEnd [
 
-	^ bitCount = 0 and: [ position >= limit ]
+	^ bitCount = 0 and: [ self position >= self size ]
 ]
 
 { #category : 'positioning' }
@@ -112,12 +124,35 @@ KSStream >> bytes [
 	^ bytes
 ]
 
+{ #category : 'accessing' }
+KSStream >> contents [
+
+	^ self copyFrom: start to: limit
+]
+
 { #category : 'private' }
 KSStream >> copyFrom: first to: end [
 
 	^ end > first
 		  ifTrue: [ bytes copyFrom: first + 1 to: end ]
 		  ifFalse: [ #[  ] ]
+]
+
+{ #category : 'writing' }
+KSStream >> duringWrite: block [
+
+	| saved count pending previousSize low |
+	low := pendingLow.
+	previousSize := writingSize.
+	saved := position.
+	count := bitCount.
+	pending := bits.
+	^ block ensure: [
+			  pendingLow := low.
+			  writingSize := previousSize.
+			  position := saved.
+			  bitCount := count.
+			  bits := pending ]
 ]
 
 { #category : 'private' }
@@ -165,6 +200,7 @@ KSStream >> findTerminator: aTerminator include: include consume: consume eosErr
 						  requested: aTerminator size available: 0;
 						  placeInStream: self;
 						  signal ].
+			session current ifNotNil: [ :record | record ksNoteMissingTerminator ].
 			^ position := position max: limit ].
 	position := consume
 		            ifTrue: [ index + aTerminator size ]
@@ -203,6 +239,7 @@ KSStream >> initialize [
 
 	super initialize.
 	bits := 0.
+	pendingLow := 0.
 	bitCount := 0
 ]
 
@@ -218,6 +255,15 @@ KSStream >> offset [
 	"Answer my position in the whole byte array."
 
 	^ position
+]
+
+{ #category : 'writing' }
+KSStream >> pendingLow [
+	"Number of bits taken from the low end of the pending byte."
+
+	^ bitCount = 0
+		  ifTrue: [ 0 ]
+		  ifFalse: [ pendingLow ]
 ]
 
 { #category : 'positioning' }
@@ -273,6 +319,7 @@ KSStream >> readBitsBe: width [
 	result := bits.
 	1 to: byteCount do: [ :each | result := (result bitShift: 8) + (bytes at: index + each) ].
 	bitCount := byteCount * 8 - missing.
+	pendingLow := 0.
 	bits := result bitAnd: (1 bitShift: bitCount) - 1.
 	^ result bitShift: 0 - bitCount
 ]
@@ -286,6 +333,7 @@ KSStream >> readBitsLe: width [
 	missing <= 0 ifTrue: [
 			result := bits bitAnd: (1 bitShift: width) - 1.
 			bits := bits bitShift: 0 - width.
+			pendingLow := pendingLow + width.
 			bitCount := 0 - missing.
 			^ result ].
 	byteCount := missing + 7 // 8.
@@ -296,6 +344,7 @@ KSStream >> readBitsLe: width [
 	byteCount to: 1 by: -1 do: [ :each | result := (result bitShift: 8) + (bytes at: index + each) ].
 	result := (result bitShift: bitCount) + bits.
 	bitCount := byteCount * 8 - missing.
+	pendingLow := 8 - bitCount.
 	bits := result bitShift: 0 - width.
 	^ result bitAnd: (1 bitShift: width) - 1
 ]
@@ -466,11 +515,27 @@ KSStream >> readU8le [
 	^ ((self wordLeAt: index + 4) bitShift: 32) + (self wordLeAt: index)
 ]
 
+{ #category : 'writing' }
+KSStream >> relativeBitOffset [
+
+	^ self position * 8 - bitCount
+]
+
 { #category : 'accessing' }
 KSStream >> remaining [
 	"Answer how many bytes there are up to my end."
 
-	^ limit - position max: 0
+	^ self size - self position max: 0
+]
+
+{ #category : 'writing' }
+KSStream >> resumeAtBit: offset low: low [
+
+	| high |
+	self position: offset // 8.
+	high := offset \\ 8 - low.
+	high > 0 ifTrue: [ self readBitsBe: high ].
+	low > 0 ifTrue: [ self readBitsLe: low ]
 ]
 
 { #category : 'accessing' }
@@ -500,7 +565,27 @@ KSStream >> signed: anInteger bits: width [
 { #category : 'accessing' }
 KSStream >> size [
 
-	^ limit - start
+	^ writingSize ifNil: [ limit - start ]
+]
+
+{ #category : 'writing' }
+KSStream >> stageSource: slice cleanup: actions [
+	"Keep this stream's identity for fields that select it through io."
+
+	| oldBytes oldStart oldLimit oldPosition |
+	oldBytes := bytes.
+	oldStart := start.
+	oldLimit := limit.
+	oldPosition := position.
+	actions add: [
+			bytes := oldBytes.
+			start := oldStart.
+			limit := oldLimit.
+			position := oldPosition ].
+	bytes := slice bytes.
+	start := slice offset - slice position.
+	limit := start + slice size.
+	position := start
 ]
 
 { #category : 'private' }
@@ -581,4 +666,19 @@ KSStream >> wordLeAt: index [
 
 	^ ((bytes at: index + 4) bitShift: 24) + ((bytes at: index + 3) bitShift: 16) + ((bytes at: index + 2) bitShift: 8)
 	  + (bytes at: index + 1)
+]
+
+{ #category : 'writing' }
+KSStream >> writingAtBit: offset [
+
+	position := start + (offset + 7 // 8).
+	bitCount := 8 * (position - start) - offset.
+	bits := 0
+]
+
+{ #category : 'writing' }
+KSStream >> writingSize: size [
+	"Keep actual byte access bounded by limit while expressions see the destination size."
+
+	writingSize := size
 ]

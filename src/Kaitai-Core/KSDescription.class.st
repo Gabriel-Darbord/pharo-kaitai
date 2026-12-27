@@ -54,6 +54,18 @@ KSDescription class >> with: aLoader do: aBlock [
 	^ self new setType: type warnings: aLoader problems warnings
 ]
 
+{ #category : 'writing' }
+KSDescription >> build: values [
+
+	^ self build: values arguments: #(  )
+]
+
+{ #category : 'writing' }
+KSDescription >> build: values arguments: arguments [
+
+	^ type newStruct ksBuild: values arguments: arguments
+]
+
 { #category : 'evaluating' }
 KSDescription >> evaluate: aString in: aStruct [
 	"Answer the value of an expression of the description language, for a structure of the top-level type that was read before. A mistake in the expression is a KSDescriptionError.
@@ -133,4 +145,15 @@ KSDescription >> warnings [
 	"Answer KSProblems about what works, but not everywhere or not as readers expect."
 
 	^ warnings
+]
+
+{ #category : 'writing' }
+KSDescription >> writeContract [
+	"Describe inputs and unsupported branches without reading data or touching a destination."
+
+	| contract builder |
+	contract := KSWriteContract new.
+	builder := KSWriteLayout new.
+	type allSpecs do: [ :spec | contract addFields: (builder fieldsOf: spec) ].
+	^ contract
 ]

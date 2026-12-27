@@ -174,6 +174,23 @@ KSGeneratedType >> keyOf: anExpression isEnum: aBoolean [
 		  ifFalse: [ writer writeCall: #keyOf: arguments: { (writer write: anExpression) } ]
 ]
 
+{ #category : 'writing' }
+KSGeneratedType >> layoutArray: sources [
+	"Split long sequences and switch tables before a dynamic array exhausts the method frame."
+
+	| parts |
+	sources size <= 8 ifTrue: [ ^ writer writeBraces: sources ].
+	parts := OrderedCollection new.
+	1 to: sources size by: 8 do: [ :i |
+			| selector |
+			selector := 'ksLayoutPart' , methods size printString.
+			self
+				add: [ :out | out << selector << ' ^ ' << (writer writeBraces: (sources copyFrom: i to: (i + 7 min: sources size))) ]
+				in: 'writing'.
+			parts add: 'self ' , selector ].
+	^ '(KSWriteContract concatenate: {1})' format: { (self layoutArray: parts) }
+]
+
 { #category : 'accessing' }
 KSGeneratedType >> methods [
 
@@ -402,6 +419,20 @@ KSGeneratedType >> writeInstance: aField from: aSource [
 ]
 
 { #category : 'writing' }
+KSGeneratedType >> writeLayout [
+
+	| selectorsForFields |
+	selectorsForFields := OrderedCollection new.
+	(KSWriteLayout new fieldsOf: spec) withIndexDo: [ :field :index |
+			| selector |
+			selector := 'ksLayout' , index printString.
+			selectorsForFields add: 'self ' , selector.
+			self add: [ :out | out << selector << ' ^ ' << (writer writeLayout: field) ] in: 'writing' ].
+	self add: [ :out | out << 'ksLayout ^ ' << (self layoutArray: selectorsForFields) ] in: 'writing'.
+	spec endianSwitch ifNotNil: [ self add: [ :out | out << 'ksChooseEndian ksLittleEndian := self ksIsLowByteFirst' ] in: 'writing' ]
+]
+
+{ #category : 'writing' }
 KSGeneratedType >> writeMethods [
 	"Fill methods and classMethods with an association for each method: its protocol, and its source."
 
@@ -409,6 +440,7 @@ KSGeneratedType >> writeMethods [
 	classMethods := OrderedCollection new.
 	self
 		writeClassSide;
+		writeLayout;
 		writeParameters;
 		writeReadFields;
 		writeTitle.

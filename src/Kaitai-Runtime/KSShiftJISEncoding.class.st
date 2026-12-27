@@ -219,9 +219,35 @@ KSShiftJISEncoding >> decode: aByteArray [
 					  index := index + 1 ] ]
 ]
 
+{ #category : 'encoding' }
+KSShiftJISEncoding >> encode: text [
+
+	^ ByteArray streamContents: [ :out | text do: [ :char | self writeCode: char asInteger on: out ] ]
+]
+
 { #category : 'initialization' }
 KSShiftJISEncoding >> setName: aString [
 
 	super setName: aString.
 	rows := (ZLibReadStream on: self class packedRows base64Decoded) upToEnd asByteArray
+]
+
+{ #category : 'encoding' }
+KSShiftJISEncoding >> writeCode: code on: out [
+
+	code < 128 ifTrue: [ ^ out nextPut: code ].
+	(code between: 16rFF61 and: 16rFF9F) ifTrue: [ ^ out nextPut: code - 16rFF61 + 16rA1 ].
+	1 to: rows size by: 2 do: [ :index |
+			(rows at: index) * 256 + (rows at: index + 1) = code ifTrue: [
+					| row cell |
+					row := index - 1 // 376.
+					cell := index - 1 // 2 \\ 188.
+					^ out
+						  nextPut: row + (row < 31
+									   ifTrue: [ 16r81 ]
+									   ifFalse: [ 16rC1 ]);
+						  nextPut: cell + (cell < 63
+									   ifTrue: [ 64 ]
+									   ifFalse: [ 65 ]) ] ].
+	self error: 'unrepresentable character in Shift_JIS'
 ]

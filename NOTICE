@@ -1,5 +1,5 @@
-The package Kaitai-Tests-Official (src/Kaitai-Tests-Official) has tests that
-are made from the official tests of Kaitai Struct:
+The tests in Kaitai-Tests-Official (src/Kaitai-Tests-Official) and the
+inventory in scripts/writer-cases.tsv use the official tests of Kaitai Struct.
 
   https://github.com/kaitai-io/kaitai_struct_tests
   commit 8c9dc3dca19b865ab2be69e26decebd7cb693be1

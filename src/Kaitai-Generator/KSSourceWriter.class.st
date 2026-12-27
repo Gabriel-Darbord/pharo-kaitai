@@ -198,6 +198,7 @@ KSSourceWriter >> visitName: aName [
 	| access |
 	aName name = '_' ifTrue: [ ^ itemName ].
 	aName name = '_index' ifTrue: [ ^ 'ksIndex' ].
+	aName name = '_parent' ifTrue: [ ^ '(self ksParent)' ].
 	access := aName access.
 	access isLiteral ifTrue: [ ^ self write: access ].
 	access isField ifFalse: [ ^ access selector asString ].
@@ -394,6 +395,29 @@ KSSourceWriter >> writeFrame: aFrame prefix: aString [
 			  aFrame strippedByte printString.
 			  (aFrame terminator ifNil: [ 'nil' ] ifNotNil: [ :bytes | self writeValue: bytes ]).
 			  aFrame includesTerminator }
+]
+
+{ #category : 'writing' }
+KSSourceWriter >> writeLayout: value [
+	"Only checked syntax trees, generated class names and quoted literals enter the method."
+
+	value isDictionary ifTrue: [ ^ self writeMap: value ].
+	value isArray ifTrue: [ ^ type layoutArray: (value collect: [ :each | self writeLayout: each ]) ].
+	(value isKindOf: KSExpression) ifTrue: [ ^ '[:ksItem | {1}]' format: { (self write: value) } ].
+	(value isKindOf: KSRule) ifTrue: [ ^ '[:ksItem | {1}]' format: { (self writeRule: value) } ].
+	(value isKindOf: KSTypeSpec) ifTrue: [ ^ (type generator typeFor: value) className ].
+	(value isKindOf: KSEnumSpec) ifTrue: [ ^ self writeEnum: value ].
+	value isSymbol ifTrue: [ ^ value printString ].
+	^ self writeValue: value
+]
+
+{ #category : 'writing' }
+KSSourceWriter >> writeMap: map [
+
+	^ String streamContents: [ :out |
+			  out << '(KSWriteContract newMap '.
+			  map keys sorted do: [ :key | out << 'at: ' << key printString << ' put: ' << (self writeLayout: (map at: key)) << '; ' ].
+			  out << 'yourself)' ]
 ]
 
 { #category : 'private' }

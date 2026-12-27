@@ -3,13 +3,14 @@
 [![Pharo](https://img.shields.io/badge/Pharo-13--15-%23aac9ff.svg)](https://github.com/pharo-project/pharo)
 [![CI](https://github.com/Gabriel-Darbord/pharo-kaitai/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/Gabriel-Darbord/pharo-kaitai/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)
 
-Read a binary file from a description of its format, and get objects.
+Read, edit and write binary files from a description of their format.
 
 [Kaitai Struct](https://kaitai.io) describes a binary format in a `.ksy` file.
 Its [library of formats](https://formats.kaitai.io) has descriptions of images,
 archives, executables, file systems, network packets and more. This project
-loads such a description in Pharo and reads files with it. You do not write a
-parser, and you do not need the compiler of Kaitai Struct.
+uses pure Pharo at run time. The checks use the
+[official Kaitai Struct compiler](https://github.com/kaitai-io/kaitai_struct_compiler)
+and its Python writer.
 
 ## Example
 
@@ -41,7 +42,8 @@ types:
 '.
 parcel := description readBytes: #[ 80 65 82 2 0 3 98 111 120 3 99 97 110 ].
 parcel at: 'num_items'.              "2"
-parcel valueAt: 'items[1].name'      "'can'"
+(parcel valueAt: 'items[1]') at: 'name' put: 'tin'.
+parcel ksBytes  "#[80 65 82 2 0 3 98 111 120 3 116 105 110]"
 ```
 
 Inspect `parcel` to see its fields beside the bytes:
@@ -73,7 +75,7 @@ the group `Runtime` instead.
 
 ## What it does not do
 
-- It does not write data back to bytes.
+- It does not infer lengths or offsets when you change a field.
 - It reads the whole file into memory.
 - It does not decode texts in Big5 and EUC-KR.
 
@@ -82,6 +84,7 @@ the official compiler.
 
 ## Documentation
 
+- [Build, check and write a record](docs/writing.md)
 - [A first description](docs/first-description.md)
 - [Read a real file with a description of the library](docs/library-of-formats.md)
 - [Generate classes](docs/generated-classes.md)

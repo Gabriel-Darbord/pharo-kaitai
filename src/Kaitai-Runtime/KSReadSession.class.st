@@ -24,7 +24,8 @@ Class {
 		'maximumUnpackedSize',
 		'recordsPositions',
 		'data',
-		'current'
+		'current',
+		'parentHops'
 	],
 	#category : 'Kaitai-Runtime-Streams',
 	#package : 'Kaitai-Runtime',
@@ -145,6 +146,26 @@ KSReadSession >> maximumUnpackedSize: anInteger [
 ]
 
 { #category : 'testing' }
+KSReadSession >> noteParentAccess: record [
+
+	| ancestor hops |
+	(parentHops isNil or: [ current isNil ]) ifTrue: [ ^ self ].
+	ancestor := current.
+	hops := 1.
+	[ ancestor ~~ record and: [ ancestor isNotNil ] ] whileTrue: [
+			hops := hops + 1.
+			hops > maximumDepth ifTrue: [ KSLimitError signal: 'parent traversal limit' ].
+			ancestor := ancestor ksContextParent ].
+	parentHops := parentHops max: hops
+]
+
+{ #category : 'testing' }
+KSReadSession >> parentDepth [
+
+	^ parentHops ifNil: [ 0 ]
+]
+
+{ #category : 'testing' }
 KSReadSession >> recordsPositions [
 	"Answer whether an interpreted read keeps the place of every field. The inspector needs them."
 
@@ -155,4 +176,11 @@ KSReadSession >> recordsPositions [
 KSReadSession >> recordsPositions: aBoolean [
 
 	recordsPositions := aBoolean
+]
+
+{ #category : 'testing' }
+KSReadSession >> trackParents [
+	"Remember the deepest parent reference evaluated during this verification."
+
+	parentHops := 0
 ]
