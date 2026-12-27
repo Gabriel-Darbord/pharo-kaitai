@@ -8,7 +8,8 @@ Class {
 	#superclass : 'SequenceableCollection',
 	#instVars : [
 		'bytes',
-		'count'
+		'count',
+		'writtenSize'
 	],
 	#category : 'Kaitai-Runtime-Writing',
 	#package : 'Kaitai-Runtime',
@@ -39,7 +40,14 @@ KSRepeatedContents >> bytes: aByteArray count: aBlock [
 KSRepeatedContents >> size [
 
 	| n |
+	writtenSize ifNotNil: [ ^ writtenSize ].
 	n := count value.
 	(n isInteger and: [ n between: 0 and: 1000000 ]) ifFalse: [ self error: 'invalid fixed contents count' ].
 	^ n
+]
+
+{ #category : 'accessing' }
+KSRepeatedContents >> writtenSize: anInteger [
+
+	writtenSize := anInteger
 ]

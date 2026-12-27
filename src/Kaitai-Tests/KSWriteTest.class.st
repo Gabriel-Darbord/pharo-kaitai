@@ -58,6 +58,49 @@ seq:
 ]
 
 { #category : 'tests' }
+KSWriteTest >> testActivateTailWithConflict [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: tag, type: u1}
+ - {id: data, terminator: 0, eos-error: false}
+ - {id: tail, type: u1, if: tag == 1}
+instances:
+ check: {pos: 3, type: u1}'
+		do: [ :r |
+				r ksReadFrom: (KSStream on: #[ 0 65 66 ]).
+				r
+					at: 'tag' put: 1;
+					at: 'tail' put: 4;
+					at: 'check' put: 9.
+				self
+					should: [ r ksBytes ]
+					raise: KSConsistencyError
+					withExceptionDo: [ :error | self assert: (error reason includesSubstring: 'conflicting') ] ]
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testActivateTailWithOverlap [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: tag, type: u1}
+ - {id: data, terminator: 0, eos-error: false}
+ - {id: tail, type: u1, if: tag == 1}
+instances:
+ check: {pos: 3, type: u1}'
+		do: [ :r |
+				r ksReadFrom: (KSStream on: #[ 0 65 66 ]).
+				r
+					at: 'tag' put: 1;
+					at: 'tail' put: 4;
+					at: 'check' put: 0.
+				self assert: r ksBytes equals: #[ 1 65 66 0 4 ] ]
+]
+
+{ #category : 'tests' }
 KSWriteTest >> testBitOrderAndGaps [
 
 	| record |
@@ -182,6 +225,25 @@ seq:
 ]
 
 { #category : 'tests' }
+KSWriteTest >> testConditionalCountAfterEdit [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: n, type: u1}
+ - {id: items, contents: ABC, if: n > 0, repeat: expr, repeat-expr: n}'
+		do: [ :r |
+				r ksBuild: (Dictionary newFrom: { ('n' -> 1) }) arguments: #(  ).
+				self assert: (r at: 'items') size equals: 1.
+				r at: 'n' put: 0.
+				self assert: r ksBytes equals: #[ 0 ].
+				self assert: (r at: 'items') isNil.
+				r at: 'n' put: 1.
+				self assert: (r at: 'items') size equals: 1.
+				self assert: r ksBytes equals: #[ 1 65 66 67 ] ]
+]
+
+{ #category : 'tests' }
 KSWriteTest >> testConflict [
 
 	| record |
@@ -215,6 +277,28 @@ instances:
 	self assert: (contract fields at: 'sample/seq/0') equals: '_unnamed0 (fixed contents)'.
 	self assert: (contract fields at: 'sample/instances/total') equals: 'computed, read only'.
 	self assert: (contract limitations at: 'sample/seq/1') equals: 'no inverse for custom'
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testCountInUnsizedChild [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: n, type: u1}
+ - {id: part, type: part}
+types:
+ part:
+  seq:
+   - {id: items, contents: ABC, repeat: expr, repeat-expr: _io.pos}'
+		do: [ :r |
+				r
+					ksBuild: (Dictionary newFrom: {
+								 ('n' -> 2).
+								 ('part' -> Dictionary new) })
+					arguments: #(  ).
+				self assert: r ksBytes equals: #[ 2 65 66 67 ].
+				self assert: (r valueAt: 'part.items') size equals: 1 ]
 ]
 
 { #category : 'tests' }
@@ -385,6 +469,58 @@ instances:
 ]
 
 { #category : 'tests' }
+KSWriteTest >> testGrowDelimitedChildBeforeValidation [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: a, type: u1}
+ - {id: data, terminator: 0, type: part}
+ - {id: tail, type: u1, valid: {expr: _io.pos == 5}}
+types:
+ part:
+  seq:
+   - {id: x, type: u1}
+instances:
+ last: {io: data._io, pos: 1, type: u1}'
+		do: [ :r |
+				r
+					ksBuild: (Dictionary newFrom: {
+								 ('a' -> 7).
+								 ('data' -> (Dictionary newFrom: { ('x' -> 1) })).
+								 ('tail' -> 3).
+								 ('last' -> 9) })
+					arguments: #(  ).
+				self assert: r ksBytes equals: #[ 7 1 9 0 3 ] ]
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testGrowDelimitedChildInvalidPosition [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: a, type: u1}
+ - {id: data, terminator: 0, type: part}
+ - {id: tail, type: u1, valid: {expr: _io.pos == 4}}
+types:
+ part:
+  seq:
+   - {id: x, type: u1}
+instances:
+ last: {io: data._io, pos: 1, type: u1}'
+		do: [ :r |
+				r
+					ksBuild: (Dictionary newFrom: {
+								 ('a' -> 7).
+								 ('data' -> (Dictionary newFrom: { ('x' -> 1) })).
+								 ('tail' -> 3).
+								 ('last' -> 9) })
+					arguments: #(  ).
+				self should: [ r ksBytes ] raise: KSConsistencyError withExceptionDo: [ :error | self assert: error path equals: 'tail' ] ]
+]
+
+{ #category : 'tests' }
 KSWriteTest >> testInactiveOpaqueInstance [
 
 	self
@@ -397,6 +533,27 @@ instances:
 				r ksReadFrom: (KSStream on: #[ 0 ]).
 				self assert: (r at: 'view') isNil.
 				self assert: r ksBytes equals: #[ 0 ] ]
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testInstanceDestinationPosition [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: a, type: u1}
+ - {id: body, size: 2, type: part}
+types:
+ part:
+  seq:
+   - {id: x, type: u1}
+instances:
+ last: {io: body._io, pos: 1, type: u1, valid: {expr: body._io.pos == 2}}'
+		do: [ :r |
+				r ksReadFrom: (KSStream on: #[ 7 1 2 ]).
+				self assert: (r at: 'last') equals: 2.
+				r at: 'last' put: 3.
+				self assert: r ksBytes equals: #[ 7 1 3 ] ]
 ]
 
 { #category : 'tests' }
@@ -630,6 +787,33 @@ types:
 ]
 
 { #category : 'tests' }
+KSWriteTest >> testMoveViewInsideReplacement [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: body, type: part}
+types:
+ part:
+  seq:
+   - {id: offset, type: u1}
+  instances:
+   view: {pos: offset, size: 2, type: child}
+ child:
+  seq:
+   - {id: x, type: u1}'
+		do: [ :r |
+				#( #[ 1 42 100 43 101 ] #[ 1 42 100 ] ) with: #( #[ 3 42 100 9 101 ] #[ 3 42 100 9 0 ] ) do: [ :bytes :expected |
+						| record |
+						record := r ksIdentity newStruct.
+						record ksReadFrom: (KSStream on: bytes).
+						record at: 'body' put: (Dictionary newFrom: {
+									 ('offset' -> 3).
+									 ('view' -> (Dictionary newFrom: { ('x' -> 9) })) }).
+						self assert: record ksBytes equals: expected ] ]
+]
+
+{ #category : 'tests' }
 KSWriteTest >> testNonzeroStart [
 
 	self
@@ -742,6 +926,27 @@ seq:
 ]
 
 { #category : 'tests' }
+KSWriteTest >> testPreviewNewField [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: tag, type: u1}
+ - {id: first, type: u1, if: tag == 1}
+ - {id: second, type: u1, if: tag == 2}'
+		do: [ :r |
+				| lines |
+				r ksReadFrom: (KSStream on: #[ 1 42 ]).
+				r
+					at: 'tag' put: 2;
+					at: 'first' put: nil;
+					at: 'second' put: 42.
+				lines := (KSWritePreview new textFor: r) lines.
+				self assert: (lines includes: 'first').
+				self assert: (lines includes: 'second') ]
+]
+
+{ #category : 'tests' }
 KSWriteTest >> testPreviewRemoval [
 
 	self
@@ -804,6 +1009,118 @@ types:
 ]
 
 { #category : 'tests' }
+KSWriteTest >> testRepairRepeatedProcessedView [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: n, type: u1}
+instances:
+ views: {pos: 1, type: part, size: 2, process: xor(255), repeat: expr, repeat-expr: 2}
+types:
+ part:
+  seq:
+   - {id: x, type: u1, valid: 1}'
+		do: [ :r |
+				#( #[ 7 254 100 253 101 ] #[ 7 253 100 254 101 ] ) do: [ :bytes |
+						| record |
+						record := r ksIdentity newStruct.
+						record ksReadFrom: (KSStream on: bytes).
+						record at: 'views' put: (Array new: 2 withAll: (Dictionary newFrom: { ('x' -> 1) })).
+						self assert: record ksBytes equals: #[ 7 254 100 254 101 ] ] ]
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testRepairRepeatedView [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: n, type: u1}
+instances:
+ views: {pos: 1, type: part, size: 2, repeat: expr, repeat-expr: 2}
+types:
+ part:
+  seq:
+   - {id: x, type: u1, valid: 1}'
+		do: [ :r |
+				#( #[ 7 1 100 2 101 ] #[ 7 2 100 1 101 ] ) do: [ :bytes |
+						| record |
+						record := r ksIdentity newStruct.
+						record ksReadFrom: (KSStream on: bytes).
+						record at: 'views' put: (Array new: 2 withAll: (Dictionary newFrom: { ('x' -> 1) })).
+						self assert: record ksBytes equals: #[ 7 1 100 1 101 ] ] ]
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testRepeatedByPosition [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: n, type: u1}
+ - {id: items, contents: ABC, repeat: expr, repeat-expr: _io.pos}
+ - {id: body, type: "part(items.size)"}
+instances:
+ total: {value: items.size}
+types:
+ part:
+  params:
+   - {id: len, type: u1}
+  seq:
+   - {id: text, size: len}'
+		do: [ :r |
+				r
+					ksBuild: (Dictionary newFrom: {
+								 ('n' -> 2).
+								 ('body' -> (Dictionary newFrom: { ('text' -> #[ 9 ]) })) })
+					arguments: #(  ).
+				self assert: r ksBytes equals: #[ 2 65 66 67 9 ].
+				self assert: (r at: 'total') equals: 1 ]
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testRepeatedConditionalConstants [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: n, type: u1}
+ - {id: items, contents: ABC, repeat: expr, if: n > 0, repeat-expr: n}
+ - {id: body, type: "part(items.size)"}
+instances:
+ total: {value: items.size}
+types:
+ part:
+  params:
+   - {id: len, type: u1}
+  seq:
+   - {id: text, size: len}'
+		do: [ :r |
+				r
+					ksBuild: (Dictionary newFrom: {
+								 ('n' -> 2).
+								 ('body' -> (Dictionary newFrom: { ('text' -> #[ 9 10 ]) })) })
+					arguments: #(  ).
+				self assert: r ksBytes equals: #[ 2 65 66 67 65 66 67 9 10 ].
+				self assert: (r at: 'total') equals: 2 ]
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testRepeatedConstantCursor [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: n, type: u1}
+ - {id: items, contents: ABC, repeat: expr, repeat-expr: _io.pos}'
+		do: [ :r |
+				r ksBuild: (Dictionary newFrom: { ('n' -> 2) }) arguments: #(  ).
+				self assert: r ksBytes equals: #[ 2 65 66 67 ].
+				self assert: (r at: 'items') size equals: 1 ]
+]
+
+{ #category : 'tests' }
 KSWriteTest >> testRepeatedConstants [
 
 	self
@@ -840,6 +1157,34 @@ types:
 					arguments: #(  ).
 				self assert: r ksBytes equals: #[ 2 65 66 67 65 66 67 9 10 ].
 				self assert: (r at: 'total') equals: 2 ]
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testReplaceChildOnOtherStream [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: a, type: u1}
+ - {id: body, size: 3, type: part}
+types:
+ part:
+  seq:
+   - {id: x, type: u1}
+ extra:
+  seq:
+   - {id: y, type: u1}
+  instances:
+   z: {pos: 2, type: u1}
+instances:
+ last: {io: body._io, pos: 1, type: extra}'
+		do: [ :r |
+				r ksReadFrom: (KSStream on: #[ 7 1 2 3 ]).
+				r at: 'last' put: (Dictionary newFrom: {
+							 ('y' -> 8).
+							 ('z' -> 9) }).
+				self assert: (r at: 'last') ksStream identicalTo: (r at: 'body') ksStream.
+				self assert: r ksBytes equals: #[ 7 1 8 9 ] ]
 ]
 
 { #category : 'tests' }
@@ -941,6 +1286,44 @@ instances:
 ]
 
 { #category : 'tests' }
+KSWriteTest >> testSharedViewWithDifferentAncestors [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: parts, type: part, repeat: expr, repeat-expr: 2}
+types:
+ part:
+  seq:
+   - {id: offset, type: u1}
+  instances:
+   view: {pos: 2, type: header}
+ header:
+  seq:
+   - {id: x, type: u1}
+  instances:
+   sub: {pos: 2, type: leaf}
+ leaf:
+  seq:
+   - {id: y, type: u1}
+  instances:
+   child: {pos: _parent._parent.offset, type: u1}'
+		do: [ :r |
+				| file |
+				file := FileSystem memory root / 'out'.
+				file binaryWriteStreamDo: [ :out | out nextPutAll: #[ 2 2 42 ] ].
+				r ksReadFrom: (KSStream on: #[ 2 2 42 ]).
+				self assert: r ksBytes equals: #[ 2 2 42 ].
+				(r at: 'parts') second at: 'offset' put: 3.
+				self
+					should: [ r ksBytes ]
+					raise: KSConsistencyError
+					withExceptionDo: [ :e | self assert: e path equals: 'parts[1].view.sub.child' ].
+				self should: [ r ksWriteFile: file ] raise: KSConsistencyError.
+				self assert: (file binaryReadStreamDo: [ :in | in upToEnd ]) equals: #[ 2 2 42 ] ]
+]
+
+{ #category : 'tests' }
 KSWriteTest >> testSharedViewWithDifferentParents [
 
 	self
@@ -1015,7 +1398,9 @@ seq:
 		do: [ :r |
 				r ksBuild: Dictionary new arguments: #(  ).
 				self assert: (r ksBytesOfSize: 3) equals: #[ 65 65 65 ].
-				self assert: (r ksBytesOfSize: 2) equals: #[ 65 65 ] ]
+				self assert: (r at: 'a') size equals: 3.
+				self assert: (r ksBytesOfSize: 2) equals: #[ 65 65 ].
+				self assert: (r at: 'a') size equals: 2 ]
 ]
 
 { #category : 'tests' }

@@ -10,7 +10,9 @@ Class {
 		'lengths',
 		'required',
 		'omissions',
-		'retry'
+		'retry',
+		'failure',
+		'counts'
 	],
 	#category : 'Kaitai-Runtime-Writing',
 	#package : 'Kaitai-Runtime',
@@ -21,6 +23,8 @@ Class {
 KSWriteFraming >> beginPass [
 
 	retry := false.
+	failure := nil.
+	counts := IdentityDictionary new.
 	omissions := Dictionary new
 ]
 
@@ -33,6 +37,27 @@ KSWriteFraming >> canEndWithoutTerminator: reader bytes: bytes of: struct on: bu
 	(struct ksWasUnterminated and: [ (required includes: struct ksPath) not ]) ifFalse: [ ^ false ].
 	omissions at: struct ksPath put: buffer -> (buffer position + bytes size).
 	^ true
+]
+
+{ #category : 'writing' }
+KSWriteFraming >> check: block of: struct at: field [
+	"Never report a conflict or a validation against a provisional cursor. Keep the first error for a stable pass."
+
+	failure ifNotNil: [ ^ self ].
+	block
+		on: Error
+		do: [ :error |
+				(lengths isEmpty and: [ omissions isEmpty ]) ifTrue: [ error pass ].
+				failure := KSConsistencyError new
+					           path: struct ksPath location: (field at: #location) reason: error description;
+					           yourself ]
+]
+
+{ #category : 'writing' }
+KSWriteFraming >> commitCounts [
+	"Only publish counts observed in a successful layout."
+
+	counts keysAndValuesDo: [ :contents :size | contents writtenSize: size ]
 ]
 
 { #category : 'writing' }
@@ -78,7 +103,15 @@ KSWriteFraming >> isStable [
 			point key extent > point value ifTrue: [
 					required add: path.
 					retry := true ] ].
-	^ retry not
+	retry ifTrue: [ ^ false ].
+	failure ifNotNil: [ failure signal ].
+	^ true
+]
+
+{ #category : 'writing' }
+KSWriteFraming >> remember: contents size: size [
+
+	counts at: contents put: size
 ]
 
 { #category : 'writing' }

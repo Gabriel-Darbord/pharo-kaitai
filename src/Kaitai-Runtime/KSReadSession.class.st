@@ -24,7 +24,8 @@ Class {
 		'maximumUnpackedSize',
 		'recordsPositions',
 		'data',
-		'current'
+		'current',
+		'usesParent'
 	],
 	#category : 'Kaitai-Runtime-Streams',
 	#package : 'Kaitai-Runtime',
@@ -145,6 +146,13 @@ KSReadSession >> maximumUnpackedSize: anInteger [
 ]
 
 { #category : 'testing' }
+KSReadSession >> noteParentAccess [
+	"Following the same link under a different parent can now produce another result."
+
+	usesParent := true
+]
+
+{ #category : 'testing' }
 KSReadSession >> recordsPositions [
 	"Answer whether an interpreted read keeps the place of every field. The inspector needs them."
 
@@ -155,4 +163,10 @@ KSReadSession >> recordsPositions [
 KSReadSession >> recordsPositions: aBoolean [
 
 	recordsPositions := aBoolean
+]
+
+{ #category : 'testing' }
+KSReadSession >> usesParent [
+
+	^ usesParent ifNil: [ false ]
 ]

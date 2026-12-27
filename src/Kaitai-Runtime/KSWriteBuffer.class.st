@@ -16,7 +16,8 @@ Class {
 		'source',
 		'pending',
 		'changes',
-		'low'
+		'low',
+		'conflict'
 	],
 	#category : 'Kaitai-Runtime-Writing',
 	#package : 'Kaitai-Runtime',
@@ -90,6 +91,12 @@ KSWriteBuffer >> check: count [
 						 (count - self position).
 						 self remaining }) ].
 	(count > 67108864 or: [ count - data size > budget value ]) ifTrue: [ self error: 'write allocation limit' ]
+]
+
+{ #category : 'writing' }
+KSWriteBuffer >> checkConflict [
+
+	conflict ifNotNil: [ self error: 'conflicting writes at byte ' , conflict printString ]
 ]
 
 { #category : 'writing' }
@@ -219,8 +226,7 @@ KSWriteBuffer >> put: byte mask: bits at: index [
 	| old |
 	old := data at: index.
 	(index > source size or: [ (((source at: index) bitXor: byte) bitAnd: bits) ~= 0 ]) ifTrue: [ changes := changes + 1 ].
-	(((old bitXor: byte) bitAnd: bits) bitAnd: (mask at: index)) = 0 ifFalse: [
-		self error: 'conflicting writes at byte ' , (index - 1) printString ].
+	(((old bitXor: byte) bitAnd: bits) bitAnd: (mask at: index)) = 0 ifFalse: [ conflict ifNil: [ conflict := index - 1 ] ].
 	data at: index put: ((old bitAnd: 255 - bits) bitOr: byte).
 	mask at: index put: ((mask at: index) bitOr: bits)
 ]

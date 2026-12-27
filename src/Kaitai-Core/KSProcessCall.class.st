@@ -25,12 +25,12 @@ KSProcessCall >> bytesFrom: aByteArray in: aStruct [
 	"Answer the bytes that the routine makes from those of the data."
 
 	| values |
-	name = 'zlib' ifTrue: [ ^ KSProcess zlib: aByteArray session: aStruct ksStream session ].
 	values := arguments collect: [ :each | KSOperators present: (each evaluateIn: aStruct) ].
-	name = 'xor' ifTrue: [ ^ KSProcess xor: aByteArray with: values first ].
-	name = 'rol' ifTrue: [ ^ KSProcess rol: aByteArray by: values first ].
-	name = 'ror' ifTrue: [ ^ KSProcess ror: aByteArray by: values first ].
-	^ KSProcess process: aByteArray with: name arguments: values
+	^ KSProcess
+		  decode: aByteArray
+		  name: name
+		  arguments: values
+		  session: aStruct ksStream session
 ]
 
 { #category : 'checking' }

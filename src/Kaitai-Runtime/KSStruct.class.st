@@ -209,7 +209,12 @@ KSStruct >> ksAssign: value field: field depth: depth [
 			newValue := value ifNotNil: [
 					            (field includesKey: #repeat)
 						            ifTrue: [ self ksElements: value field: field depth: depth ]
-						            ifFalse: [ self ksElement: value field: field depth: depth ] ].
+						            ifFalse: [
+								            self
+									            ksElement: value
+									            field: field
+									            depth: depth
+									            source: (value isDictionary ifTrue: [ self ksPositionedSource: field ]) ] ].
 			self ksSet: name to: newValue.
 			(field at: #kind) = #instance ifTrue: [
 					(ksAssigned ifNil: [ ksAssigned := Set new ]) add: name.
@@ -299,6 +304,12 @@ KSStruct >> ksClearComputed: layout [
 ]
 
 { #category : 'writing' }
+KSStruct >> ksDestinationFor: field [
+
+	^ (field at: #io ifAbsent: [ nil ]) ifNil: [ ksStream ] ifNotNil: [ :expr | self ksEvaluate: expr item: nil ]
+]
+
+{ #category : 'writing' }
 KSStruct >> ksDisable: name [
 
 	| field |
@@ -346,21 +357,25 @@ KSStruct >> ksEditCopy [
 ]
 
 { #category : 'writing' }
-KSStruct >> ksElement: value field: field depth: depth [
+KSStruct >> ksElement: value field: field depth: depth source: source [
 
-	| reader child type |
+	| reader child type slice |
 	value isDictionary ifFalse: [
 			(value isKindOf: KSStruct) ifTrue: [ self ksReject: 'give nested fields as a dictionary' at: field ].
 			^ value ].
 	reader := self ksSelected: (field at: #reader).
 	type := reader at: #type ifAbsent: [ self ksReject: 'expected a scalar' at: field ].
 	child := (type ifNil: [ KSStruct named: (reader at: #opaque) ]) newStruct.
+	slice := source isNotNil and: [ reader includesKey: #size ].
 	child
 		ksOwner: self field: ksField index: ksIndex;
-		ksStream: (self ksStreamFor: reader child: child)
-		parent: (self ksParentFor: reader)
-		root: (self ksRootFor: reader child: child);
-		ksInitializeArguments: (self ksArgumentsFor: reader);
+		ksStream: (slice
+				 ifTrue: [ self ksSlice: source reader: reader ]
+				 ifFalse: [ self ksStreamFor: reader child: child ])
+		parent: (self ksParentFor: reader) root: (self ksRootFor: reader child: child);
+		ksInitializeArguments: (self ksArgumentsFor: reader).
+	slice ifTrue: [ child ksUseSource: child ksStream ].
+	child
 		ksFill: value depth: depth + 1;
 		ksPrevious: nil.
 	^ child
@@ -369,12 +384,18 @@ KSStruct >> ksElement: value field: field depth: depth [
 { #category : 'writing' }
 KSStruct >> ksElements: values field: field depth: depth [
 
-	| result |
+	| result source |
 	(values isSequenceable and: [ values isString not ]) ifFalse: [ self ksReject: 'expected a collection' at: field ].
 	values size > 1000000 ifTrue: [ self ksReject: 'too many elements' at: field ].
 	result := Array new: values size.
+	source := (values anySatisfy: [ :each | each isDictionary ]) ifTrue: [ self ksPositionedSource: field ].
 	values withIndexDo: [ :value :index |
-		self ksDuring: field index: index - 1 do: [ result at: index put: (self ksElement: value field: field depth: depth) ] ].
+			self ksDuring: field index: index - 1 do: [
+					result at: index put: (self
+							 ksElement: value
+							 field: field
+							 depth: depth
+							 source: source) ] ].
 	^ result
 ]
 
@@ -429,6 +450,35 @@ KSStruct >> ksFill: values depth: depth [
 				at: name
 				ifPresent: [ :value | self ksAssign: value field: field depth: depth ]
 				ifAbsent: [ field at: #contents ifPresent: [ :bytes | self ksSupply: bytes for: field ] ] ]
+]
+
+{ #category : 'writing' }
+KSStruct >> ksFrameAt: source reader: reader [
+
+	| size start slice term pad |
+	start := source position.
+	term := reader at: #term.
+	pad := reader at: #pad.
+	(term isNotNil and: [ term allSatisfy: [ :each | each = pad ] ]) ifTrue: [ pad := nil ].
+	size := (reader at: #rest)
+		        ifTrue: [ source remaining ]
+		        ifFalse: [
+				        (reader at: #size)
+					        ifNil: [
+							        ^ source
+								          substreamUpTo: term
+								          include: (reader at: #include)
+								          consume: (reader at: #consume)
+								          eosError: false ]
+					        ifNotNil: [ :expr | self ksEvaluate: expr item: nil ] ].
+	(size isInteger and: [ size between: 0 and: 67108864 ]) ifFalse: [ self error: 'invalid size' ].
+	slice := source
+		         substream: (size min: source remaining)
+		         strip: pad
+		         upTo: term
+		         include: (reader at: #include).
+	source position: start + size.
+	^ slice
 ]
 
 { #category : 'reading' }
@@ -570,13 +620,15 @@ KSStruct >> ksInvalidate: visited [
 			kind := field at: #kind.
 			(kind = #computed or: [ kind = #instance and: [ (self ksAssigned: name) not ] ])
 				ifTrue: [ self ksSet: name to: nil ]
-				ifFalse: [ kind = #parameter ifFalse: [ self ksInvalidateValue: (self at: name) visited: visited ] ] ]
+				ifFalse: [ kind = #parameter ifFalse: [ self ksInvalidateValue: (self at: name) visited: visited ] ] ].
+	self ksIsFresh ifTrue: [ self ksLayout do: [ :field | self ksRefreshConstant: field ] ]
 ]
 
 { #category : 'writing' }
 KSStruct >> ksInvalidateValue: value visited: visited [
 
 	(value isKindOf: KSStruct) ifTrue: [ ^ value ksInvalidate: visited ].
+	(value isKindOf: KSRepeatedContents) ifTrue: [ ^ value writtenSize: nil ].
 	(value isArray or: [ value isKindOf: OrderedCollection ]) ifTrue: [
 		value do: [ :each | (each isKindOf: KSStruct) ifTrue: [ each ksInvalidate: visited ] ] ]
 ]
@@ -696,6 +748,7 @@ KSStruct >> ksParameters [
 KSStruct >> ksParent [
 	"Answer the structure that contains me, `_parent` in a description. It is nil for the top-level structure."
 
+	ksStream ifNotNil: [ ksStream session noteParentAccess ].
 	^ ksParent
 ]
 
@@ -732,6 +785,19 @@ KSStruct >> ksPath [
 ]
 
 { #category : 'writing' }
+KSStruct >> ksPositionedSource: field [
+	"Keep a separate cursor for repeated replacements. The caller may have changed the offset or the selected stream."
+
+	| position stream |
+	(field at: #kind) = #instance ifFalse: [ ^ nil ].
+	position := field at: #position.
+	position ifNil: [ ^ nil ].
+	stream := (self ksDestinationFor: field) copy.
+	stream size = 0 ifFalse: [ stream position: (self ksEvaluate: position item: nil) ].
+	^ stream
+]
+
+{ #category : 'writing' }
 KSStruct >> ksPrevious: aRecord [
 
 	ksPrevious := aRecord
@@ -745,7 +811,9 @@ KSStruct >> ksPreviousChild [
 	(prior ksHasSourceFor: ksField) ifFalse: [ ^ nil ].
 	old := [ prior at: ksField ]
 		       on: KSReadError
-		       do: [ :error | ^ self ksPartialChild: error struct of: prior ].
+		       do: [ :error |
+				       (error isKindOf: KSLimitError) ifTrue: [ error pass ].
+				       ^ self ksPartialChild: error struct of: prior ].
 	old ifNil: [ ^ nil ].
 	ksIndex ifNotNil: [ old := old at: ksIndex + 1 ifAbsent: [ nil ] ].
 	(old isKindOf: KSStruct) ifFalse: [ ^ nil ].
@@ -789,6 +857,18 @@ KSStruct >> ksRecordsPositions [
 	"Answer whether I know the place of my fields."
 
 	^ false
+]
+
+{ #category : 'writing' }
+KSStruct >> ksRefreshConstant: field [
+
+	| name |
+	((field includesKey: #contents) and: [ (field includesKey: #repeat) and: [ (field at: #condition) isNotNil ] ]) ifFalse: [
+		^ self ].
+	name := field at: #name.
+	((self ksHasRead: name) and: [ ((self at: name) isKindOf: KSRepeatedContents) not ]) ifTrue: [ ^ self ].
+	self ksSet: name to: nil.
+	self ksSupply: (field at: #contents) for: field
 ]
 
 { #category : 'writing' }
@@ -857,6 +937,28 @@ KSStruct >> ksSet: name to: value [
 	self instVarNamed: (self class ksSelectors at: name) put: value
 ]
 
+{ #category : 'writing' }
+KSStruct >> ksSlice: source reader: reader [
+	"Use only bytes at the destination. A slice beyond the end starts empty."
+
+	| slice args |
+	source atEnd ifTrue: [ ^ source streamOnUnpacked: #[  ] ].
+	slice := self ksFrameAt: source reader: reader.
+	((reader includesKey: #process) and: [ slice atEnd not ]) ifFalse: [ ^ slice ].
+	slice size > 67108864 ifTrue: [ self error: 'source exceeds write limit' ].
+	args := (reader at: #keys) collect: [ :expr | self ksEvaluate: expr item: nil ].
+	^ [
+		  slice streamOnUnpacked: (KSProcess
+				   decode: slice contents
+				   name: (reader at: #process)
+				   arguments: args
+				   session: source session) ]
+		  on: KSReadError
+		  do: [ :error |
+				  (error isKindOf: KSLimitError) ifTrue: [ error pass ].
+				  slice streamOnUnpacked: #[  ] ]
+]
+
 { #category : 'accessing' }
 KSStruct >> ksSpanOf: aName [
 	"Answer the place of a field in the data, or nil when it is not known. Only the interpreter keeps the places."
@@ -893,7 +995,7 @@ KSStruct >> ksStreamFor: reader child: child [
 	old := self ksPreviousChild.
 	child ksPrevious: old.
 	old ifNotNil: [ child ksInheritSource: old ].
-	(reader includesKey: #size) ifFalse: [ ^ ksStream ].
+	(reader includesKey: #size) ifFalse: [ ^ self ksDestinationFor: (self ksFieldNamed: ksField) ].
 	(old isNotNil and: [ old ksStream ~~ old ksOwner ksStream ]) ifTrue: [ ^ old ksStream copy ].
 	^ KSStream
 		  on: #[  ]
@@ -903,18 +1005,31 @@ KSStruct >> ksStreamFor: reader child: child [
 ]
 
 { #category : 'writing' }
+KSStruct >> ksSupplies: field repeat: repeat [
+
+	| condition |
+	condition := field at: #condition.
+	condition ifNil: [ ^ true ].
+	repeat ifNil: [ ^ false ].
+	"An incomplete prefix can still be filled in by the caller."
+	^ [ KSWriter new evaluate: condition before: field of: self ]
+		  on: KSConsistencyError
+		  do: [ :ignored | false ]
+]
+
+{ #category : 'writing' }
 KSStruct >> ksSupply: bytes for: field [
 	"Expose counted constants to constructor expressions without allocating the repetitions."
 
-	| value name |
-	(field at: #condition) ifNotNil: [ ^ self ].
+	| value name repeat |
 	name := field at: #name.
-	value := field
-		         at: #repeat
-		         ifPresent: [ :repeat |
-				         repeat first = #count ifFalse: [ ^ self ].
-				         KSRepeatedContents new bytes: bytes count: [ self ksGuard: [ self ksEvaluate: repeat last item: nil ] ] ]
-		         ifAbsent: [ bytes copy ].
+	repeat := field at: #repeat ifAbsent: [ nil ].
+	(self ksSupplies: field repeat: repeat) ifFalse: [ ^ self ].
+	value := repeat ifNil: [ bytes copy ] ifNotNil: [
+			         repeat first = #count ifFalse: [ ^ self ].
+			         KSRepeatedContents new
+				         bytes: bytes
+				         count: [ self ksGuard: [ KSWriter new evaluate: repeat last before: field of: self ] ] ].
 	self ksSet: name to: value.
 	(field at: #kind) = #instance ifTrue: [ self ksKeepInstance: name ]
 ]
@@ -966,6 +1081,28 @@ KSStruct >> ksUnknownField: name [
 	KSConsistencyError new
 		path: path location: location reason: 'unknown field';
 		signal
+]
+
+{ #category : 'writing' }
+KSStruct >> ksUseSource: stream [
+	"An invalid old record can still supply gaps and original substreams."
+
+	| old |
+	stream atEnd ifTrue: [ ^ self ].
+	old := self ksIdentity newStruct.
+	old ksArguments: self ksParameters.
+	old ksOwner: ksOwner field: ksOwnerField index: ksOwnerIndex.
+	old ksLittleEndian: ksOwner ksByteOrder.
+	old ksStream: stream copy parent: ksParent root: ksRoot.
+	[ old ksGuard: [ old ksRead ] ]
+		on: KSReadError
+		do: [ :error |
+				(error isKindOf: KSLimitError) ifTrue: [ error pass ].
+				ksPrevious := old.
+				ksOriginalEnd := old ksStream position.
+				^ self ].
+	ksPrevious := old.
+	self ksInheritSource: old
 ]
 
 { #category : 'writing' }

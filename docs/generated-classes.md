@@ -55,8 +55,12 @@ package. They are kept.
 
 ## Build and write with the runtime alone
 
-Generate again to add the write layouts to older classes. The generator emits
-methods for the checked expressions. It stores no description text for later
+Generate again to add the write layouts to older classes. Also generate
+again if the classes read the `ksParent` variable directly. The writer
+uses the `ksParent` accessor to detect when it must check the same view
+under different ancestors.
+
+The generator emits methods for the checked expressions. It stores no description text for later
 evaluation. Both paths use the same writer. Use the original field names with
 `at:put:` and dictionaries for nested values.
 

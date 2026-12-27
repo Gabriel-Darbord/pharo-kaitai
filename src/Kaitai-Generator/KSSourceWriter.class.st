@@ -198,6 +198,7 @@ KSSourceWriter >> visitName: aName [
 	| access |
 	aName name = '_' ifTrue: [ ^ itemName ].
 	aName name = '_index' ifTrue: [ ^ 'ksIndex' ].
+	aName name = '_parent' ifTrue: [ ^ '(self ksParent)' ].
 	access := aName access.
 	access isLiteral ifTrue: [ ^ self write: access ].
 	access isField ifFalse: [ ^ access selector asString ].

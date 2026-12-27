@@ -30,22 +30,14 @@ KSWriter >> absent: field of: struct [
 { #category : 'writing' }
 KSWriter >> attempt: root size: length [
 
-	| buffer result |
-	depth := 0.
-	framing beginPass.
-	budget := 67108864 asValueHolder.
-	buffers := IdentityDictionary new.
-	cleanup := OrderedCollection new.
-	^ [
-		  buffer := self bufferFor: root size: length.
-		  buffer startAtBit: root ksOriginalStart low: root ksStartLow.
-		  self write: root on: buffer.
-		  result := buffer finish: root ksOriginalEnd.
-		  framing isStable ifFalse: [ ^ nil ].
-		  self verify: root bytes: result.
-		  result ] ensure: [
-			  cleanup reverseDo: [ :each | each value ].
-			  cleanup := nil ]
+	^ self withBufferFor: root size: length do: [ :buffer |
+			  | result |
+			  self write: root on: buffer.
+			  result := buffer finish: root ksOriginalEnd.
+			  framing isStable ifFalse: [ ^ nil ].
+			  self verify: root bytes: result.
+			  framing commitCounts.
+			  result ]
 ]
 
 { #category : 'writing' }
@@ -224,6 +216,13 @@ KSWriter >> copiesOf: bytes count: count on: buffer [
 ]
 
 { #category : 'writing' }
+KSWriter >> countView [
+
+	viewCount := viewCount + 1.
+	viewCount > 1000000 ifTrue: [ self error: 'too many positioned records' ]
+]
+
+{ #category : 'writing' }
 KSWriter >> defer: nested for: child on: buffer size: size [
 	"A later instance may target the child's stream. Only reserve space now when the encoded length is known."
 
@@ -264,6 +263,18 @@ KSWriter >> enum: item reader: reader of: struct on: buffer [
 		reader: (struct ksSelected: (reader at: #base))
 		of: struct
 		on: buffer
+]
+
+{ #category : 'writing' }
+KSWriter >> evaluate: expression before: field of: struct [
+	"Constructor arguments may ask for the size of an earlier counted constant. Stage just the preceding fields to recover its cursor."
+
+	framing := KSWriteFraming new.
+	^ self withBufferFor: struct size: nil do: [ :buffer |
+			  self stageBefore: field of: struct on: buffer.
+			  struct ksStream duringWrite: [
+					  struct ksStream writingAtBit: buffer cursor.
+					  struct ksDuring: field index: nil do: [ struct ksEvaluate: expression item: nil ] ] ]
 ]
 
 { #category : 'writing' }
@@ -335,6 +346,7 @@ KSWriter >> finish: nested for: child on: buffer at: start [
 								  reader: (owner ksSelected: (field at: #reader))
 								  of: owner
 								  on: buffer.
+							  framing check: [ buffer checkConflict ] of: owner at: field.
 							  (field at: #kind) = #sequence ifTrue: [ buffer position ] ] ] ]
 ]
 
@@ -360,6 +372,18 @@ KSWriter >> fixed: bytes reader: reader size: size on: buffer [
 		after: bytes
 		reader: reader
 		on: buffer
+]
+
+{ #category : 'writing' }
+KSWriter >> followViews [
+	"Visit siblings in declaration order. Retire a cycle marker after the whole branch."
+
+	| stack |
+	stack := views reversed asOrderedCollection.
+	[ stack isEmpty ] whileFalse: [
+			views := OrderedCollection new.
+			stack removeLast value.
+			views reverseDo: [ :next | stack add: next ] ]
 ]
 
 { #category : 'writing' }
@@ -399,7 +423,7 @@ KSWriter >> instance: field of: struct on: buffer [
 
 	| stream dest pos block |
 	(self writesInstance: field of: struct) ifFalse: [ ^ self ].
-	stream := (field at: #io) ifNil: [ struct ksStream ] ifNotNil: [ :expr | struct ksEvaluate: expr item: nil ].
+	stream := struct ksDestinationFor: field.
 	dest := buffers at: stream.
 	pos := (field at: #position) ifNotNil: [ :expr | struct ksEvaluate: expr item: nil ].
 	block := [
@@ -427,8 +451,9 @@ KSWriter >> inverse: bytes reader: reader of: struct original: original [
 { #category : 'writing' }
 KSWriter >> item: value field: field of: struct on: buffer [
 
-	| reader item |
-	(buffers at: struct ksStream) == buffer ifTrue: [ struct ksStream writingAtBit: buffer cursor ].
+	| reader item stream |
+	stream := struct ksDestinationFor: field.
+	stream writingAtBit: buffer cursor.
 	reader := struct ksSelected: (field at: #reader).
 	reader ifNil: [
 			value ifNotNil: [ self error: 'unexpected switch value' ].
@@ -440,8 +465,13 @@ KSWriter >> item: value field: field of: struct on: buffer [
 		reader: reader
 		of: struct
 		on: buffer.
-	(buffers at: struct ksStream) == buffer ifTrue: [ struct ksStream writingAtBit: buffer cursor ].
-	struct ksValidate: (field at: #rules) item: item
+	stream writingAtBit: buffer cursor.
+	framing
+		check: [
+				buffer checkConflict.
+				struct ksValidate: (field at: #rules) item: item ]
+		of: struct
+		at: field
 ]
 
 { #category : 'writing' }
@@ -497,20 +527,10 @@ KSWriter >> put: item reader: reader of: struct on: buffer [
 
 { #category : 'writing' }
 KSWriter >> queueView: value [
-	"Follow links breadth first. A directory can link back to its own slice."
+	"Use an explicit stack so a long chain of offsets does not consume the call stack."
 
-	| stream seen key |
 	(value isKindOf: KSStruct) ifFalse: [ ^ self ].
-	stream := value ksStream.
-	seen := visited at: stream bytes ifAbsentPut: [ Set new ].
-	key := {
-		       (self viewKey: value).
-		       (self viewKey: value ksParent) }.
-	(seen includes: key) ifTrue: [ ^ self ].
-	viewCount := viewCount + 1.
-	viewCount > 1000000 ifTrue: [ self error: 'too many positioned records' ].
-	seen add: key.
-	views add: value
+	views add: [ self visitView: value ]
 ]
 
 { #category : 'writing' }
@@ -540,6 +560,22 @@ KSWriter >> sizeOf: reader of: struct on: buffer [
 ]
 
 { #category : 'writing' }
+KSWriter >> stageBefore: field of: struct on: buffer [
+	"An unsized record starts after its enclosing prefix on the same stream."
+
+	| owner |
+	owner := struct ksOwner.
+	(owner isNotNil and: [ owner ksStream == struct ksStream ]) ifTrue: [
+		self stageBefore: (owner ksFieldNamed: struct ksOwnerField) of: owner on: buffer ].
+	self duringWriteOf: struct on: buffer do: [ :layout |
+			| prefix |
+			prefix := layout copyUpTo: (layout detect: [ :each | (each at: #name) = (field at: #name) ]).
+			self writeFields: prefix of: struct on: buffer.
+			struct ksStream writingAtBit: buffer cursor.
+			field at: #position ifPresent: [ :position | position ifNotNil: [ buffer position: (struct ksEvaluate: position item: nil) ] ] ]
+]
+
+{ #category : 'writing' }
 KSWriter >> supply: field of: struct on: buffer [
 
 	| bytes name repeat value previous |
@@ -551,6 +587,7 @@ KSWriter >> supply: field of: struct on: buffer [
 	value := repeat ifNil: [ bytes ] ifNotNil: [
 			         repeat first = #count ifFalse: [ ^ self ].
 			         self copiesOf: bytes count: (struct ksEvaluate: repeat last item: nil) on: buffer ].
+	previous ifNotNil: [ framing remember: previous size: value size ].
 	struct ksSet: name to: value.
 	cleanup add: [ struct ksSet: name to: previous ]
 ]
@@ -645,15 +682,14 @@ KSWriter >> verify: root bytes: bytes [
 	views := OrderedCollection new.
 	visited := IdentityDictionary new.
 	self compare: root with: other.
-	[ views isEmpty ] whileFalse: [ self validateChildrenOf: views removeFirst ]
+	self followViews
 ]
 
 { #category : 'writing' }
 KSWriter >> viewKey: value [
-	"A nested position can depend on the parent even when two views share the same bytes."
+	"Identify the same record reached again on one path."
 
 	| stream |
-	(value isKindOf: KSStruct) ifFalse: [ ^ value ].
 	stream := value ksStream.
 	^ {
 		  value ksIdentity.
@@ -662,7 +698,46 @@ KSWriter >> viewKey: value [
 		  value ksOriginalStart.
 		  value ksOriginalEnd.
 		  value ksParameters.
+		  value ksByteOrder.
+		  value ksRoot.
 		  value ksOwnerIndex }
+]
+
+{ #category : 'writing' }
+KSWriter >> visitView: value [
+	"Stop a cycle on this path. Reuse completed views only while the reread has never consulted a parent."
+
+	| seen key state session |
+	session := value ksStream session.
+	seen := visited at: value ksStream bytes ifAbsentPut: [ Dictionary new ].
+	key := self viewKey: value.
+	state := seen at: key ifAbsent: [ nil ].
+	state == #active ifTrue: [ ^ self ].
+	(state == #done and: [ session usesParent not ]) ifTrue: [ ^ self ].
+	self countView.
+	seen at: key put: #active.
+	self validateChildrenOf: value.
+	views add: [
+			session usesParent
+				ifTrue: [ seen removeKey: key ]
+				ifFalse: [ seen at: key put: #done ] ]
+]
+
+{ #category : 'writing' }
+KSWriter >> withBufferFor: root size: length do: block [
+
+	| buffer |
+	depth := 0.
+	framing beginPass.
+	budget := 67108864 asValueHolder.
+	buffers := IdentityDictionary new.
+	cleanup := OrderedCollection new.
+	^ [
+		  buffer := self bufferFor: root size: length.
+		  buffer startAtBit: root ksOriginalStart low: root ksStartLow.
+		  block value: buffer ] ensure: [
+			  cleanup reverseDo: [ :each | each value ].
+			  cleanup := nil ]
 ]
 
 { #category : 'writing' }
