@@ -10,14 +10,17 @@ Give the value of every active field, including lengths and counts. Use a
 collection for a repetition. Give parameters in declaration order. The
 description supplies fixed contents, including positioned constants. The
 writer evaluates conditions and repeat counts at the field's output
-position. During construction, a counted constant can supply its size
-to a later type argument when its condition holds. The writer stages
-the preceding fields to evaluate the count at the correct byte offset.
-It can do this without allocating every copy of the constant.
+position. During construction, a constant can supply its size to a later
+type argument when its condition holds. This works for single values and
+repetitions. The writer stages preceding fields and earlier elements of
+the same repetition. A child with a fixed size can use that size in
+expressions before it has any input bytes.
 The writer reserves space for the copies from the shared write budget.
-After a checked write, the collection reports the count used in the
-output. A later edit clears that count. A failed write does not publish
-a new count.
+After a checked write, automatic fields reflect the final conditions
+and counts. A later edit clears those counts. A failed write restores
+the previous defaults. The writer rejects a value you supplied for a
+field whose condition is false.
+
 For a repetition that ends at a condition or the end of
 the stream, supply the collection. A value instance is computed. A parse
 instance is a separate field and can refer to an earlier stream. Opaque types
@@ -107,13 +110,15 @@ explicit validation rules. An offset outside the output can therefore
 fail a write after the sequence parsed successfully. An inactive instance
 does not need a registered opaque type. When a view uses `_parent`,
 two paths to the same bytes can have different results. The writer
-checks each path and stops when a link returns to a record on that path.
+checks the ancestors used by expressions before treating a return to
+the same record as a cycle.
 Two writes to the same bits must agree. Value instances have no bytes.
 
 Gaps and unused bits retain the source at the same offsets. Replacing a
 sized child keeps its source at that field and repetition index, including
-the sources of nested children. For a positioned replacement, the source
-is the selected stream at the new offset. An invalid element can be
+the sources of nested children. For a positioned field the writer takes
+the source from the selected stream at the final offset. You can change
+the offset before or after editing the child. An invalid element can be
 replaced without copying its spare bytes into the next element.
 Without a source, gaps and unused bits
 are zero. When the sequence ends at its original offset, the writer also
@@ -123,8 +128,8 @@ last write unless a size was given. Model any tail that must move.
 An absent optional terminator can stay absent at the end of the stream.
 If another field now follows, the writer adds the separator. When a
 positioned write grows a terminated child, the writer places the next
-field again using the new length. The final positions determine whether
-validation passes and overlapping writes agree. The writer rejects a
+field again using the new length. Conditions, sizes, validation and
+overlap checks use the final positions. The writer rejects a
 layout that still changes after eight passes.
 
 An unmodified compressed field can keep its bytes only after the writer

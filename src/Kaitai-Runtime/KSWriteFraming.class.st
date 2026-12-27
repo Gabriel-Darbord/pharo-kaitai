@@ -12,7 +12,8 @@ Class {
 		'omissions',
 		'retry',
 		'failure',
-		'counts'
+		'counts',
+		'committed'
 	],
 	#category : 'Kaitai-Runtime-Writing',
 	#package : 'Kaitai-Runtime',
@@ -23,6 +24,7 @@ Class {
 KSWriteFraming >> beginPass [
 
 	retry := false.
+	committed := false.
 	failure := nil.
 	counts := IdentityDictionary new.
 	omissions := Dictionary new
@@ -57,7 +59,14 @@ KSWriteFraming >> check: block of: struct at: field [
 KSWriteFraming >> commitCounts [
 	"Only publish counts observed in a successful layout."
 
+	committed := true.
 	counts keysAndValuesDo: [ :contents :size | contents writtenSize: size ]
+]
+
+{ #category : 'testing' }
+KSWriteFraming >> committed [
+
+	^ committed
 ]
 
 { #category : 'writing' }
@@ -121,4 +130,14 @@ KSWriteFraming >> reservedFor: struct length: length reader: reader on: buffer [
 			  ((reader at: #required) not and: [ struct ksWasUnterminated or: [ buffer remaining = length ] ])
 				  ifTrue: [ length ]
 				  ifFalse: [ self delimitedLength: length reader: reader ] ]
+]
+
+{ #category : 'writing' }
+KSWriteFraming >> stage: block [
+	"A later positioned write can change the cursor used by an earlier field. Keep staging the instances needed to settle its size."
+
+	(lengths isEmpty and: [ omissions isEmpty ]) ifTrue: [ ^ block value ].
+	block
+		on: KSConsistencyError
+		do: [ :error | failure ifNil: [ failure := error ] ]
 ]

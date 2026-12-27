@@ -14,7 +14,8 @@ Class {
 		'views',
 		'visited',
 		'viewCount',
-		'framing'
+		'framing',
+		'positioned'
 	],
 	#category : 'Kaitai-Runtime-Writing',
 	#package : 'Kaitai-Runtime',
@@ -24,7 +25,15 @@ Class {
 { #category : 'writing' }
 KSWriter >> absent: field of: struct [
 
-	(struct ksHasRead: (field at: #name)) ifTrue: [ self error: 'field must be absent' ]
+	| name |
+	name := field at: #name.
+	(struct ksHasRead: name) ifFalse: [ ^ self ].
+	(struct ksDefault: name) ifFalse: [ self error: 'field must be absent' ].
+	self
+		stage: nil
+		default: nil
+		for: name
+		of: struct
 ]
 
 { #category : 'writing' }
@@ -146,6 +155,12 @@ KSWriter >> child: child reader: reader of: struct on: buffer [
 	self check: child reader: reader of: struct.
 	(reader includesKey: #size) ifFalse: [ ^ self write: child on: buffer ].
 	size := self sizeOf: reader of: struct on: buffer.
+	positioned ifTrue: [
+			self
+				stageSourceFor: child
+				reader: reader
+				of: struct
+				on: buffer ].
 	inner := ((reader includesKey: #process) or: [ (reader at: #term) isNotNil or: [ (reader at: #pad) isNotNil ] ]) ifFalse: [ size ].
 	nested := self bufferFor: child size: inner.
 	self write: child on: nested.
@@ -200,6 +215,26 @@ KSWriter >> compareValue: a with: b [
 			(a isNaN and: [ b isNaN ]) ifTrue: [ ^ self ].
 			(Float fromIEEE32Bit: a asIEEE32BitWord) = b ifTrue: [ ^ self ] ].
 	self error: 'different value on reread'
+]
+
+{ #category : 'writing' }
+KSWriter >> constructionSizeOf: struct [
+
+	| owner field |
+	owner := struct ksOwner.
+	owner ifNil: [ ^ nil ].
+	owner ksStream == struct ksStream ifTrue: [ ^ self constructionSizeOf: owner ].
+	field := owner ksFieldNamed: struct ksOwnerField.
+	^ owner ksDuring: field index: struct ksOwnerIndex do: [
+			  | reader |
+			  reader := owner ksSelected: (field at: #reader).
+			  ((reader includesKey: #process) or: [ (reader at: #size ifAbsent: [ nil ]) isNil ]) ifTrue: [ ^ nil ].
+			  ((reader at: #pad) isNotNil or: [ (reader at: #term) isNotNil ]) ifTrue: [ ^ nil ].
+			  self class new
+				  evaluate: (reader at: #size)
+				  before: field
+				  of: owner
+				  child: struct ]
 ]
 
 { #category : 'writing' }
@@ -267,14 +302,31 @@ KSWriter >> enum: item reader: reader of: struct on: buffer [
 
 { #category : 'writing' }
 KSWriter >> evaluate: expression before: field of: struct [
-	"Constructor arguments may ask for the size of an earlier counted constant. Stage just the preceding fields to recover its cursor."
+	"Constructor arguments may ask for the size of an earlier counted constant."
+
+	^ self
+		  evaluate: expression
+		  before: field
+		  of: struct
+		  child: nil
+]
+
+{ #category : 'writing' }
+KSWriter >> evaluate: expression before: field of: struct child: child [
+	"Stage the prefix so a frame size can itself depend on its position."
 
 	framing := KSWriteFraming new.
-	^ self withBufferFor: struct size: nil do: [ :buffer |
+	^ self withBufferFor: struct size: (self constructionSizeOf: struct) do: [ :buffer |
 			  self stageBefore: field of: struct on: buffer.
+			  child ifNotNil: [
+					  self
+						  stageSiblingsBefore: child
+						  of: struct
+						  field: field
+						  on: buffer ].
 			  struct ksStream duringWrite: [
 					  struct ksStream writingAtBit: buffer cursor.
-					  struct ksDuring: field index: nil do: [ struct ksEvaluate: expression item: nil ] ] ]
+					  struct ksDuring: field index: (child ifNotNil: [ child ksOwnerIndex ]) do: [ struct ksEvaluate: expression item: nil ] ] ]
 ]
 
 { #category : 'writing' }
@@ -421,7 +473,7 @@ KSWriter >> frame: bytes reader: reader of: struct on: buffer [
 { #category : 'writing' }
 KSWriter >> instance: field of: struct on: buffer [
 
-	| stream dest pos block |
+	| stream dest pos block wasPositioned |
 	(self writesInstance: field of: struct) ifFalse: [ ^ self ].
 	stream := struct ksDestinationFor: field.
 	dest := buffers at: stream.
@@ -429,7 +481,10 @@ KSWriter >> instance: field of: struct on: buffer [
 	block := [
 		         stream writingAtBit: dest cursor.
 		         self writeValue: field of: struct on: dest ].
-	stream duringWrite: [ pos ifNil: [ block value ] ifNotNil: [ dest at: pos do: block ] ]
+	wasPositioned := positioned.
+	positioned := true.
+	[ stream duringWrite: [ pos ifNil: [ block value ] ifNotNil: [ dest at: pos do: block ] ] ] ensure: [
+		positioned := wasPositioned ]
 ]
 
 { #category : 'writing' }
@@ -547,6 +602,24 @@ KSWriter >> rejectRead: error at: field [
 ]
 
 { #category : 'writing' }
+KSWriter >> sameContext: active as: candidate [
+	"Match the parent chain actually followed by expressions on this path."
+
+	| session earlier current |
+	session := active ksStream session.
+	earlier := active.
+	current := candidate.
+	session parentDepth timesRepeat: [
+			earlier := earlier ksContextParent.
+			current := current ksContextParent.
+			earlier == current ifTrue: [ ^ true ].
+			(earlier isNil or: [ current isNil ]) ifTrue: [ ^ false ].
+			earlier ksStream bytes == current ksStream bytes ifFalse: [ ^ false ].
+			(self viewKey: earlier) = (self viewKey: current) ifFalse: [ ^ false ] ].
+	^ true
+]
+
+{ #category : 'writing' }
 KSWriter >> sizeOf: reader of: struct on: buffer [
 
 	| size |
@@ -560,13 +633,33 @@ KSWriter >> sizeOf: reader of: struct on: buffer [
 ]
 
 { #category : 'writing' }
+KSWriter >> stage: temporary default: final for: name of: struct [
+	"Publish the active default only after verification. An unsuccessful pass restores the previous field."
+
+	| previous |
+	previous := (struct ksHasRead: name) ifTrue: [ struct at: name ].
+	struct ksSet: name to: temporary.
+	cleanup add: [
+			struct ksSet: name to: (framing committed
+					 ifTrue: [ final ]
+					 ifFalse: [ previous ]) ]
+]
+
+{ #category : 'writing' }
 KSWriter >> stageBefore: field of: struct on: buffer [
 	"An unsized record starts after its enclosing prefix on the same stream."
 
 	| owner |
 	owner := struct ksOwner.
 	(owner isNotNil and: [ owner ksStream == struct ksStream ]) ifTrue: [
-		self stageBefore: (owner ksFieldNamed: struct ksOwnerField) of: owner on: buffer ].
+			| enclosing |
+			enclosing := owner ksFieldNamed: struct ksOwnerField.
+			self stageBefore: enclosing of: owner on: buffer.
+			self
+				stageSiblingsBefore: struct
+				of: owner
+				field: enclosing
+				on: buffer ].
 	self duringWriteOf: struct on: buffer do: [ :layout |
 			| prefix |
 			prefix := layout copyUpTo: (layout detect: [ :each | (each at: #name) = (field at: #name) ]).
@@ -576,20 +669,56 @@ KSWriter >> stageBefore: field of: struct on: buffer [
 ]
 
 { #category : 'writing' }
+KSWriter >> stageSiblingsBefore: struct of: owner field: field on: buffer [
+
+	| siblings |
+	(struct ksOwnerIndex ifNil: [ 0 ]) = 0 ifTrue: [ ^ self ].
+	siblings := owner ksElementsFor: struct ksOwnerField.
+	owner ksStream duringWrite: [
+			1 to: struct ksOwnerIndex do: [ :i |
+					owner ksDuring: field index: i - 1 do: [
+							self
+								item: (siblings at: i)
+								field: field
+								of: owner
+								on: buffer ] ] ]
+]
+
+{ #category : 'writing' }
+KSWriter >> stageSourceFor: child reader: reader of: struct on: buffer [
+	"Resolve the slice at the destination cursor, after preceding elements and edits to offsets."
+
+	| stream source slice |
+	stream := struct ksDestinationFor: (struct ksFieldNamed: child ksOwnerField).
+	source := stream copy.
+	source writingSize: nil.
+	source position: buffer position.
+	slice := stream duringWrite: [
+			         stream writingAtBit: buffer position * 8.
+			         struct ksSlice: source reader: reader stream: stream ].
+	child ksStageSource: slice cleanup: cleanup
+]
+
+{ #category : 'writing' }
 KSWriter >> supply: field of: struct on: buffer [
 
-	| bytes name repeat value previous |
+	| name repeat value constant |
 	name := field at: #name.
-	previous := (struct ksHasRead: name) ifTrue: [ struct at: name ].
-	(previous isNotNil and: [ (previous isKindOf: KSRepeatedContents) not ]) ifTrue: [ ^ self ].
-	bytes := field at: #contents.
+	constant := (struct ksHasRead: name) ifTrue: [ struct at: name ].
+	(constant isNotNil and: [ (constant isKindOf: KSRepeatedContents) not ]) ifTrue: [ ^ self ].
 	repeat := field at: #repeat ifAbsent: [ nil ].
-	value := repeat ifNil: [ bytes ] ifNotNil: [
+	constant ifNil: [ constant := struct ksConstantFor: field ].
+	value := repeat ifNil: [ constant ] ifNotNil: [
+			         | items |
 			         repeat first = #count ifFalse: [ ^ self ].
-			         self copiesOf: bytes count: (struct ksEvaluate: repeat last item: nil) on: buffer ].
-	previous ifNotNil: [ framing remember: previous size: value size ].
-	struct ksSet: name to: value.
-	cleanup add: [ struct ksSet: name to: previous ]
+			         items := self copiesOf: (field at: #contents) count: (struct ksEvaluate: repeat last item: nil) on: buffer.
+			         framing remember: constant size: items size.
+			         items ].
+	self
+		stage: value
+		default: constant
+		for: name
+		of: struct
 ]
 
 { #category : 'writing' }
@@ -666,6 +795,7 @@ KSWriter >> verify: root bytes: bytes [
 	| other limits session |
 	limits := root ksStream session.
 	session := KSReadSession new
+		           trackParents;
 		           maximumDepth: limits maximumDepth;
 		           maximumEmptyElements: limits maximumEmptyElements;
 		           maximumUnpackedSize: (limits maximumUnpackedSize min: 67108864);
@@ -705,22 +835,22 @@ KSWriter >> viewKey: value [
 
 { #category : 'writing' }
 KSWriter >> visitView: value [
-	"Stop a cycle on this path. Reuse completed views only while the reread has never consulted a parent."
+	"Only a matching active context closes a cycle. Reuse completed views while the reread has never consulted a parent."
 
-	| seen key state session |
+	| seen key active session |
 	session := value ksStream session.
 	seen := visited at: value ksStream bytes ifAbsentPut: [ Dictionary new ].
 	key := self viewKey: value.
-	state := seen at: key ifAbsent: [ nil ].
-	state == #active ifTrue: [ ^ self ].
-	(state == #done and: [ session usesParent not ]) ifTrue: [ ^ self ].
+	active := seen at: key ifAbsent: [ nil ].
+	active ifNotNil: [
+		(session parentDepth = 0 or: [ active anySatisfy: [ :each | self sameContext: each as: value ] ]) ifTrue: [ ^ self ] ].
 	self countView.
-	seen at: key put: #active.
+	active ifNil: [
+			active := OrderedCollection new.
+			seen at: key put: active ].
+	active add: value.
 	self validateChildrenOf: value.
-	views add: [
-			session usesParent
-				ifTrue: [ seen removeKey: key ]
-				ifFalse: [ seen at: key put: #done ] ]
+	views add: [ active removeLast ]
 ]
 
 { #category : 'writing' }
@@ -728,6 +858,7 @@ KSWriter >> withBufferFor: root size: length do: block [
 
 	| buffer |
 	depth := 0.
+	positioned := false.
 	framing beginPass.
 	budget := 67108864 asValueHolder.
 	buffers := IdentityDictionary new.
@@ -745,8 +876,8 @@ KSWriter >> write: struct on: buffer [
 
 	depth := depth + 1.
 	depth > (struct ksStream session maximumDepth min: 256) ifTrue: [ self error: 'write nesting limit' ].
-	self duringWriteOf: struct on: buffer do: [ :layout | self writeFields: layout of: struct on: buffer ].
-	depth := depth - 1
+	[ self duringWriteOf: struct on: buffer do: [ :layout | self writeFields: layout of: struct on: buffer ] ] ensure: [
+		depth := depth - 1 ]
 ]
 
 { #category : 'writing' }
@@ -758,7 +889,7 @@ KSWriter >> writeFields: layout of: struct on: buffer [
 	layout do: [ :field |
 			(#( sequence instance ) includes: (field at: #kind)) ifTrue: [
 					struct ksStream writingAtBit: buffer cursor.
-					struct ksDuring: field index: nil do: [ self field: field of: struct on: buffer ] ] ]
+					framing stage: [ struct ksDuring: field index: nil do: [ self field: field of: struct on: buffer ] ] ] ]
 ]
 
 { #category : 'writing' }

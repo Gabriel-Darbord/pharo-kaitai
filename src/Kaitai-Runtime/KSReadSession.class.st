@@ -25,7 +25,7 @@ Class {
 		'recordsPositions',
 		'data',
 		'current',
-		'usesParent'
+		'parentHops'
 	],
 	#category : 'Kaitai-Runtime-Streams',
 	#package : 'Kaitai-Runtime',
@@ -146,10 +146,23 @@ KSReadSession >> maximumUnpackedSize: anInteger [
 ]
 
 { #category : 'testing' }
-KSReadSession >> noteParentAccess [
-	"Following the same link under a different parent can now produce another result."
+KSReadSession >> noteParentAccess: record [
 
-	usesParent := true
+	| ancestor hops |
+	(parentHops isNil or: [ current isNil ]) ifTrue: [ ^ self ].
+	ancestor := current.
+	hops := 1.
+	[ ancestor ~~ record and: [ ancestor isNotNil ] ] whileTrue: [
+			hops := hops + 1.
+			hops > maximumDepth ifTrue: [ KSLimitError signal: 'parent traversal limit' ].
+			ancestor := ancestor ksContextParent ].
+	parentHops := parentHops max: hops
+]
+
+{ #category : 'testing' }
+KSReadSession >> parentDepth [
+
+	^ parentHops ifNil: [ 0 ]
 ]
 
 { #category : 'testing' }
@@ -166,7 +179,8 @@ KSReadSession >> recordsPositions: aBoolean [
 ]
 
 { #category : 'testing' }
-KSReadSession >> usesParent [
+KSReadSession >> trackParents [
+	"Remember the deepest parent reference evaluated during this verification."
 
-	^ usesParent ifNil: [ false ]
+	parentHops := 0
 ]

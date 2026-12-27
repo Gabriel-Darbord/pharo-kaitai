@@ -34,7 +34,9 @@ the page shows the tree alone.
 Choose **Write preview** on the top-level record after an edit. It checks the
 record and shows changed fields and byte offsets with their old and new values
 in hexadecimal. When a condition selects a different field, the preview
-lists the old and new fields even if their bytes are identical.
+lists the old and new fields even if their bytes are identical. It also
+lists a repetition whose count changed, even if it occupies bytes that
+already held the new values.
 A missing byte appears as `--`. The preview shows up to 256
 field names and 256 byte changes. It also works on generated records. If the
 check fails, the preview shows the error. It never writes a file.

@@ -558,6 +558,26 @@ KSStream >> size [
 	^ writingSize ifNil: [ limit - start ]
 ]
 
+{ #category : 'writing' }
+KSStream >> stageSource: slice cleanup: actions [
+	"Keep this stream's identity for fields that select it through io."
+
+	| oldBytes oldStart oldLimit oldPosition |
+	oldBytes := bytes.
+	oldStart := start.
+	oldLimit := limit.
+	oldPosition := position.
+	actions add: [
+			bytes := oldBytes.
+			start := oldStart.
+			limit := oldLimit.
+			position := oldPosition ].
+	bytes := slice bytes.
+	start := slice offset - slice position.
+	limit := start + slice size.
+	position := start
+]
+
 { #category : 'private' }
 KSStream >> streamFrom: first to: end [
 

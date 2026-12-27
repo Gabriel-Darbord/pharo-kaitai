@@ -27,14 +27,14 @@ KSWritePreview >> absent: field of: struct [
 ]
 
 { #category : 'writing' }
-KSWritePreview >> addedOrShortened: item at: path [
+KSWritePreview >> addedOrResized: item at: path [
 
 	| old |
 	before ifNil: [ ^ false ].
 	old := [ before valueAt: path ]
 		       on: Error
 		       do: [ :ignored | ^ false ].
-	^ old isNil or: [ item isCollection and: [ old isCollection and: [ old size > item size ] ] ]
+	^ old isNil or: [ item isCollection and: [ old isCollection and: [ old size ~= item size ] ] ]
 ]
 
 { #category : 'writing' }
@@ -76,7 +76,7 @@ KSWritePreview >> field: field value: value of: struct on: buffer [
 		value: value
 		of: struct
 		on: buffer.
-	((field includesKey: #repeat) and: [ fields size < 256 and: [ self addedOrShortened: value at: struct ksPath ] ]) ifTrue: [
+	((field includesKey: #repeat) and: [ fields size < 256 and: [ self addedOrResized: value at: struct ksPath ] ]) ifTrue: [
 		fields add: struct ksPath ]
 ]
 
@@ -96,7 +96,7 @@ KSWritePreview >> item: item field: field of: struct on: buffer [
 		field: field
 		of: struct
 		on: buffer.
-	(fields size < 256 and: [ buffer changes ~= start or: [ self addedOrShortened: item at: struct ksPath ] ]) ifTrue: [
+	(fields size < 256 and: [ buffer changes ~= start or: [ self addedOrResized: item at: struct ksPath ] ]) ifTrue: [
 		fields add: struct ksPath ]
 ]
 
