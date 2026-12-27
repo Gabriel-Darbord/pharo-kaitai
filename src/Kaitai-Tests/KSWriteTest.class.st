@@ -23,6 +23,30 @@ KSWriteTest >> both: block [
 ]
 
 { #category : 'tests' }
+KSWriteTest >> moveViewIn: bytes do: block [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: offset, type: u1}
+instances:
+ view: {pos: offset, size: 2, type: part}
+types:
+ part:
+  seq:
+   - {id: x, type: u1}
+  instances:
+   extra: {pos: 1, type: u1}'
+		do: [ :r |
+				| view |
+				r ksReadFrom: (KSStream on: bytes).
+				view := r at: 'view'.
+				view at: 'x' put: 9.
+				r at: 'offset' put: 3.
+				block value: r value: view ]
+]
+
+{ #category : 'tests' }
 KSWriteTest >> sample [
 
 	^ KSDescription fromString: 'meta: {id: pack}
@@ -585,6 +609,36 @@ seq:
 ]
 
 { #category : 'tests' }
+KSWriteTest >> testFailedMoveKeepsVerifiedSource [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: offset, type: u1}
+instances:
+ view: {pos: offset, size: 2, type: part}
+types:
+ part:
+  seq:
+   - {id: x, type: u1}
+  instances:
+   extra: {pos: 1, type: u1, valid: 101}'
+		do: [ :r |
+				| view |
+				r ksReadFrom: (KSStream on: #[ 1 42 100 43 101 ]).
+				view := r at: 'view'.
+				view at: 'x' put: 9.
+				r at: 'offset' put: 3.
+				r ksCheck.
+				self assert: (view at: 'extra') equals: 101.
+				r at: 'offset' put: 1.
+				self should: [ r ksCheck ] raise: KSConsistencyError.
+				self assert: (view at: 'extra') equals: 101.
+				r at: 'offset' put: 3.
+				self assert: r ksBytes equals: #[ 3 42 100 9 101 ] ]
+]
+
+{ #category : 'tests' }
 KSWriteTest >> testFailedRename [
 
 	| file record |
@@ -805,6 +859,15 @@ instances:
 				self assert: (r at: 'last') equals: 2.
 				r at: 'last' put: 3.
 				self assert: r ksBytes equals: #[ 7 1 3 ] ]
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testInvalidateMovedView [
+
+	self moveViewIn: #[ 1 42 100 43 101 ] do: [ :r :view |
+			view at: 'extra'.
+			r ksCheck.
+			self assert: (view at: 'extra') equals: 101 ]
 ]
 
 { #category : 'tests' }
@@ -1164,6 +1227,27 @@ types:
 ]
 
 { #category : 'tests' }
+KSWriteTest >> testParsedCountedDefault [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: n, type: u1}
+ - {id: magic, contents: A, if: n > 0, repeat: expr, repeat-expr: n}'
+		do: [ :r |
+				r ksReadFrom: (KSStream on: #[ 0 ]).
+				r at: 'n' put: 2.
+				self assert: r ksBytes equals: #[ 2 65 65 ].
+				self assert: (r at: 'magic') size equals: 2.
+				r at: 'n' put: 0.
+				self assert: (r at: 'magic') isNil.
+				self assert: r ksBytes equals: #[ 0 ].
+				r at: 'n' put: 1.
+				self assert: (r at: 'magic') size equals: 1.
+				self assert: r ksBytes equals: #[ 1 65 ] ]
+]
+
+{ #category : 'tests' }
 KSWriteTest >> testPositionAfterRawSwitch [
 
 	self
@@ -1277,6 +1361,30 @@ seq:
 ]
 
 { #category : 'tests' }
+KSWriteTest >> testPreviewConditionalMagic [
+
+	self
+		using: 'meta: {id: pack}
+seq:
+ - {id: flag, type: u1}
+ - {id: magic, contents: ABC, if: flag == 1}'
+		do: [ :r |
+				r ksReadFrom: (KSStream on: #[ 0 ]).
+				r at: 'flag' put: 1.
+				self assert: ((KSWritePreview new textFor: r) includesSubstring: 'Byte offset').
+				self assert: (r at: 'magic') equals: #[ 65 66 67 ].
+				r at: 'flag' put: 0.
+				self assert: r ksBytes equals: #[ 0 ].
+				self assert: (r at: 'magic') isNil.
+				r at: 'flag' put: 1.
+				r ksCheck.
+				self assert: r ksBytes equals: #[ 1 65 66 67 ].
+				r at: 'magic' put: #[ 65 66 67 ].
+				r at: 'flag' put: 0.
+				self should: [ r ksBytes ] raise: KSConsistencyError ]
+]
+
+{ #category : 'tests' }
 KSWriteTest >> testPreviewGrowingRepeat [
 
 	self
@@ -1373,6 +1481,30 @@ types:
 				r ksReadFrom: (KSStream on: #[ 213 100 ]).
 				r at: 'body' put: (Dictionary newFrom: { ('x' -> 1) }).
 				self assert: r ksBytes equals: #[ 254 100 ] ]
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testReadAfterExtendingView [
+
+	self moveViewIn: #[ 1 42 100 ] do: [ :r :view |
+			self assert: r ksBytes equals: #[ 3 42 100 9 0 ].
+			self assert: (view at: 'extra') equals: 0.
+			view at: 'extra' put: 1.
+			self assert: r ksBytes equals: #[ 3 42 100 9 1 ] ]
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testReadAfterMovingView [
+
+	self moveViewIn: #[ 1 42 100 43 101 ] do: [ :r :view |
+			| output |
+			output := r ksBytes.
+			self assert: output equals: #[ 3 42 100 9 101 ].
+			output at: 5 put: 222.
+			self assert: (r at: 'view') identicalTo: view.
+			self assert: (view at: 'extra') equals: 101.
+			view at: 'extra' put: (view at: 'extra') + 1.
+			self assert: r ksBytes equals: #[ 3 42 100 9 102 ] ]
 ]
 
 { #category : 'tests' }

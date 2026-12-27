@@ -15,7 +15,8 @@ Class {
 		'visited',
 		'viewCount',
 		'framing',
-		'positioned'
+		'positioned',
+		'stagedSources'
 	],
 	#category : 'Kaitai-Runtime-Writing',
 	#package : 'Kaitai-Runtime',
@@ -39,14 +40,19 @@ KSWriter >> absent: field of: struct [
 { #category : 'writing' }
 KSWriter >> attempt: root size: length [
 
-	^ self withBufferFor: root size: length do: [ :buffer |
-			  | result |
-			  self write: root on: buffer.
-			  result := buffer finish: root ksOriginalEnd.
-			  framing isStable ifFalse: [ ^ nil ].
-			  self verify: root bytes: result.
-			  framing commitCounts.
-			  result ]
+	| result |
+	result := self withBufferFor: root size: length do: [ :buffer |
+			          | bytes |
+			          self write: root on: buffer.
+			          bytes := buffer finish: root ksOriginalEnd.
+			          framing isStable ifFalse: [ ^ nil ].
+			          self verify: root bytes: bytes.
+			          framing commitCounts.
+			          bytes ].
+	stagedSources ifEmpty: [ ^ result ].
+	"Publish only after cleanup restores the temporary cursors. Keep the bounded output independent of lazy reads."
+	stagedSources keysAndValuesDo: [ :child :verified | child ksPublishSource: verified ].
+	^ result copy
 ]
 
 { #category : 'writing' }
@@ -180,6 +186,7 @@ KSWriter >> child: child reader: reader of: struct on: buffer [
 { #category : 'writing' }
 KSWriter >> compare: struct with: other [
 
+	self rememberSourceFor: struct from: other.
 	struct ksLayout do: [ :field |
 			| name kind |
 			name := field at: #name.
@@ -602,6 +609,14 @@ KSWriter >> rejectRead: error at: field [
 ]
 
 { #category : 'writing' }
+KSWriter >> rememberSourceFor: struct from: other [
+
+	stagedSources ifEmpty: [ ^ self ].
+	(stagedSources includesKey: struct) ifTrue: [ stagedSources at: struct put: other ].
+	struct ksInstanceNames ifNotEmpty: [ cleanup add: [ framing committed ifTrue: [ struct ksClearUnassigned ] ] ]
+]
+
+{ #category : 'writing' }
 KSWriter >> sameContext: active as: candidate [
 	"Match the parent chain actually followed by expressions on this path."
 
@@ -641,7 +656,9 @@ KSWriter >> stage: temporary default: final for: name of: struct [
 	struct ksSet: name to: temporary.
 	cleanup add: [
 			struct ksSet: name to: (framing committed
-					 ifTrue: [ final ]
+					 ifTrue: [
+							 struct ksMarkDefault: name.
+							 final ]
 					 ifFalse: [ previous ]) ]
 ]
 
@@ -696,6 +713,7 @@ KSWriter >> stageSourceFor: child reader: reader of: struct on: buffer [
 	slice := stream duringWrite: [
 			         stream writingAtBit: buffer position * 8.
 			         struct ksSlice: source reader: reader stream: stream ].
+	stagedSources at: child put: nil.
 	child ksStageSource: slice cleanup: cleanup
 ]
 
@@ -862,6 +880,7 @@ KSWriter >> withBufferFor: root size: length do: block [
 	framing beginPass.
 	budget := 67108864 asValueHolder.
 	buffers := IdentityDictionary new.
+	stagedSources := IdentityDictionary new.
 	cleanup := OrderedCollection new.
 	^ [
 		  buffer := self bufferFor: root size: length.

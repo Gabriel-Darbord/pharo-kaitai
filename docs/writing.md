@@ -17,9 +17,11 @@ the same repetition. A child with a fixed size can use that size in
 expressions before it has any input bytes.
 The writer reserves space for the copies from the shared write budget.
 After a checked write, automatic fields reflect the final conditions
-and counts. A later edit clears those counts. A failed write restores
-the previous defaults. The writer rejects a value you supplied for a
-field whose condition is false.
+and counts. This also applies when a check or preview supplies a
+constant that was absent from the input. A later edit reevaluates its
+condition and clears cached counts. A failed check restores the previous
+defaults. If you assign the value yourself, you must also clear it when
+its condition becomes false.
 
 For a repetition that ends at a condition or the end of
 the stream, supply the collection. A value instance is computed. A parse
@@ -118,8 +120,11 @@ Gaps and unused bits retain the source at the same offsets. Replacing a
 sized child keeps its source at that field and repetition index, including
 the sources of nested children. For a positioned field the writer takes
 the source from the selected stream at the final offset. You can change
-the offset before or after editing the child. An invalid element can be
-replaced without copying its spare bytes into the next element.
+the offset before or after editing the child. After moving a sized child,
+call `ksCheck` before fetching its lazy fields. A successful check makes
+them read the verified bytes at the new location. The original input
+remains available to `ksEditCopy`. An invalid element can be replaced
+without copying its spare bytes into the next element.
 Without a source, gaps and unused bits
 are zero. When the sequence ends at its original offset, the writer also
 keeps the unmodelled tail. If that offset changes, the output ends at the

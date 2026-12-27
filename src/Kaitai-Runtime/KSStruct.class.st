@@ -297,6 +297,13 @@ KSStruct >> ksClearComputed: layout [
 ]
 
 { #category : 'writing' }
+KSStruct >> ksClearUnassigned [
+	"An unassigned view may use another record's stream."
+
+	self ksInstanceNames do: [ :name | (self ksAssigned: name) ifFalse: [ self ksSet: name to: nil ] ]
+]
+
+{ #category : 'writing' }
 KSStruct >> ksConstantFor: field [
 
 	| bytes repeat |
@@ -630,7 +637,7 @@ KSStruct >> ksInvalidate: visited [
 			(kind = #computed or: [ kind = #instance and: [ (self ksAssigned: name) not ] ])
 				ifTrue: [ self ksSet: name to: nil ]
 				ifFalse: [ kind = #parameter ifFalse: [ self ksInvalidateValue: (self at: name) visited: visited ] ] ].
-	self ksIsFresh ifTrue: [ self ksLayout do: [ :field | self ksRefreshConstant: field ] ]
+	ksDefaults ifNotNil: [ self ksLayout do: [ :field | self ksRefreshConstant: field ] ]
 ]
 
 { #category : 'writing' }
@@ -692,6 +699,12 @@ KSStruct >> ksLittleEndian: aBoolean [
 	"Take the byte order that my container has chosen from the data. A type that says its own byte order ignores it."
 
 	ksLittleEndian := aBoolean
+]
+
+{ #category : 'writing' }
+KSStruct >> ksMarkDefault: name [
+
+	(ksDefaults ifNil: [ ksDefaults := Set new ]) add: name
 ]
 
 { #category : 'writing' }
@@ -799,6 +812,13 @@ KSStruct >> ksPreviousChild [
 	ksIndex ifNotNil: [ old := old at: ksIndex + 1 ifAbsent: [ nil ] ].
 	(old isKindOf: KSStruct) ifFalse: [ ^ nil ].
 	^ old
+]
+
+{ #category : 'writing' }
+KSStruct >> ksPublishSource: verified [
+
+	ksStream adoptSourceFrom: verified ksStream.
+	self ksInheritSource: verified
 ]
 
 { #category : 'reading' }
@@ -1016,7 +1036,7 @@ KSStruct >> ksSupply: field [
 
 	| name condition |
 	name := field at: #name.
-	(ksDefaults ifNil: [ ksDefaults := Set new ]) add: name.
+	self ksMarkDefault: name.
 	condition := field at: #condition.
 	condition ifNotNil: [
 			([ KSWriter new evaluate: condition before: field of: self ]

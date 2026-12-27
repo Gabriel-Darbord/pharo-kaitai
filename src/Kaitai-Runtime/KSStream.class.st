@@ -71,6 +71,16 @@ KSStream class >> onFile: aFileReference [
 	^ self on: (aFileReference asFileReference binaryReadStreamDo: [ :in | in upToEnd ])
 ]
 
+{ #category : 'writing' }
+KSStream >> adoptSourceFrom: verified [
+	"Retain the stream identity and read limits shared by the user's records."
+
+	bytes := verified bytes.
+	start := verified offset - verified position.
+	limit := start + verified size.
+	self resumeAtBit: verified relativeBitOffset low: verified pendingLow
+]
+
 { #category : 'private' }
 KSStream >> advance: anInteger [
 	"Move over a number of bytes, and answer the index before the first of them. No byte at all can be read everywhere, also behind my end."
