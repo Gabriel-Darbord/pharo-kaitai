@@ -15,6 +15,18 @@ KSEncodingTest >> codesOf: aByteArray in: aName [
 ]
 
 { #category : 'tests' }
+KSEncodingTest >> testBig5Mapping [
+
+	| encoding |
+	encoding := KSEncoding named: 'big5'.
+	self assert: (encoding decode: #[ 16rA1 16r45 16rC6 16rA5 ]) equals: '•ぁ'.
+	self assert: (encoding encode: '•ぁ') equals: #[ 16rA1 16r45 16rC6 16rA5 ].
+	self assert: (encoding decode: #[ 16rA2 16rCC ]) equals: '十'.
+	self assert: (encoding encode: '十') equals: #[ 16rA4 16r51 ].
+	self should: [ encoding decode: #[ 16r88 16r62 ] ] raise: KSEncodingError
+]
+
+{ #category : 'tests' }
 KSEncodingTest >> testDamagedText [
 
 	self should: [ KSEncoding decode: #[ 200 ] with: 'ASCII' ] raise: KSEncodingError.
@@ -32,6 +44,25 @@ KSEncodingTest >> testDecoding [
 	self assert: (self codesOf: #[ 16r80 ] in: 'windows-1252') equals: #( 16r20AC ).
 	self assert: (self codesOf: #[ 16r82 16rA0 ] in: 'Shift_JIS') equals: #( 16r3042 ).
 	self assert: (self codesOf: #[ 16rC4 ] in: 'IBM437') equals: #( 16r2500 )
+]
+
+{ #category : 'tests' }
+KSEncodingTest >> testHangulSequences [
+
+	| encoding |
+	encoding := KSEncoding named: 'euc_kr'.
+	self assert: (encoding decode: #[ 164 212 164 161 164 191 164 212 ]) equals: '가'.
+	self assert: (encoding encode: '가') equals: #[ 176 161 ].
+	#( #[ 164 212 164 161 164 191 164 ] #[ 164 212 164 163 164 191 164 212 ] #[ 164 212 164 161 164 190 164 212 ]
+	   #[ 164 212 164 161 164 191 164 168 ] #[ 164 212 164 161 65 191 164 212 ] ) do: [ :bytes |
+		self should: [ encoding decode: bytes ] raise: KSEncodingError ]
+]
+
+{ #category : 'tests' }
+KSEncodingTest >> testSharedTables [
+
+	self assert: (KSEncoding named: 'euc_kr') identicalTo: (KSEncoding named: 'EUC-KR').
+	self assert: (KSEncoding named: 'Big5') identicalTo: (KSEncoding named: 'big5')
 ]
 
 { #category : 'tests' }

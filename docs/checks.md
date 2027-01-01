@@ -30,6 +30,10 @@ python3 -I scripts/cross-write.py
 After running Official, run `python3 -I scripts/check-writer.py`. After
 Files, run `python3 -I scripts/cross-write.py check`. CI does both.
 
+- The same compiler builds Python readers and writers for Big5 and EUC-KR.
+  `KSEncodingComparisonTest` checks the text, errors and output bytes on
+  both Pharo paths for every one- and two-byte input and the extended
+  Hangul syllables. See [Text encodings](encodings.md) for the counts.
 - [The writer report](writing.md#reference-writer) explains the Python
   outcomes. The runner captures manual values at the test boundary and
   expected bytes at the assertion. It passes no Python code to Pharo.

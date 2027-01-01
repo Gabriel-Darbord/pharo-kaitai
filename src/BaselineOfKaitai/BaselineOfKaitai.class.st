@@ -27,7 +27,11 @@ BaselineOfKaitai >> baseline: spec [
 	<baseline>
 	spec for: #common do: [
 			spec
-				package: 'Kaitai-Runtime';
+				baseline: 'Encoding' with: [
+						spec
+							repository: 'github://Gabriel-Darbord/pharo-encoding:fdbc957fda977d66a0c69a19b43cd6d5d276a2cb/src';
+							loads: #( 'Core' ) ];
+				package: 'Kaitai-Runtime' with: [ spec requires: #( 'Encoding' ) ];
 				package: 'Kaitai-Core' with: [ spec requires: #( 'Kaitai-Runtime' ) ];
 				package: 'Kaitai-Generator' with: [ spec requires: #( 'Kaitai-Core' ) ];
 				package: 'Kaitai-Inspector' with: [ spec requires: #( 'Kaitai-Core' ) ];

@@ -66,10 +66,15 @@ KSEncoding class >> includes: aName [
 
 { #category : 'accessing' }
 KSEncoding class >> named: aName [
-	"Answer an encoding by any of its names, or signal that I do not have it."
+	"Cache each spelling but share the tables for all names of an encoding."
 
 	Encodings ifNil: [ Encodings := Dictionary new ].
-	^ Encodings at: aName ifAbsentPut: [ self create: ((self canonicalNameOf: aName) ifNil: [ ^ KSUnknownEncodingError signalFor: aName ]) ]
+	^ Encodings at: aName ifAbsentPut: [
+			  | canonical |
+			  canonical := (self canonicalNameOf: aName) ifNil: [ ^ KSUnknownEncodingError signalFor: aName ].
+			  canonical = aName
+				  ifTrue: [ self create: canonical ]
+				  ifFalse: [ self named: canonical ] ]
 ]
 
 { #category : 'private' }

@@ -9,6 +9,19 @@ Class {
 }
 
 { #category : 'tests' }
+KSWriteTest >> assert: record preservesFileOnErrorAt: field [
+
+	| file |
+	file := FileSystem memory root / 'out'.
+	file binaryWriteStreamDo: [ :stream | stream nextPutAll: #[ 7 8 9 ] ].
+	self
+		should: [ record ksWriteFile: file ]
+		raise: KSConsistencyError
+		withExceptionDo: [ :error | self assert: error path equals: field ].
+	self assert: (file binaryReadStreamDo: [ :stream | stream upToEnd ]) equals: #[ 7 8 9 ]
+]
+
+{ #category : 'tests' }
 KSWriteTest >> both: block [
 
 	| d class |
@@ -122,6 +135,30 @@ instances:
 					at: 'tail' put: 4;
 					at: 'check' put: 0.
 				self assert: r ksBytes equals: #[ 1 65 66 0 4 ] ]
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testBig5AndEUCKRFields [
+
+	self
+		using: 'meta: {id: labels}
+seq:
+ - {id: title, type: str, encoding: Big5, size: 2}
+ - {id: name, type: strz, encoding: EUC-KR}
+instances:
+ tail: {pos: 5, type: str, encoding: Big5, size: 2}'
+		do: [ :r |
+				r ksReadFrom: (KSStream on: #[ 164 164 176 161 0 164 229 ]).
+				self assert: (r at: 'title') equals: '中'.
+				self assert: (r at: 'name') equals: '가'.
+				self assert: (r at: 'tail') equals: '文'.
+				r
+					at: 'title' put: '文';
+					at: 'name' put: '나';
+					at: 'tail' put: '一'.
+				self assert: r ksBytes equals: #[ 164 229 179 170 0 164 64 ].
+				r at: 'title' put: '中文'.
+				self should: [ r ksCheck ] raise: KSConsistencyError withExceptionDo: [ :error | self assert: error path equals: 'title' ] ]
 ]
 
 { #category : 'tests' }
@@ -517,6 +554,24 @@ instances:
 	record ksDisable: 'sample'.
 	self assert: (record at: 'sample') isNil.
 	self assert: record ksBytes equals: #[ 7 ]
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testEUCKRSyllableAndBig5Terminator [
+
+	self
+		using: 'meta: {id: labels}
+seq:
+ - {id: title, type: strz, encoding: Big5}
+ - {id: name, type: str, encoding: EUC-KR, size: 8}'
+		do: [ :r |
+				r ksReadFrom: (KSStream on: #[ 164 64 0 164 212 164 161 164 191 164 162 ]).
+				self assert: (r at: 'title') equals: '一'.
+				self assert: (r at: 'name') equals: '갂'.
+				r
+					at: 'title' put: 'A十';
+					at: 'name' put: '갃'.
+				self assert: r ksBytes equals: #[ 65 164 81 0 164 212 164 161 164 191 164 163 ] ]
 ]
 
 { #category : 'tests' }
@@ -993,6 +1048,25 @@ seq:
 				self assert: r ksBytes equals: #[ 5 92 ].
 				r at: 'a' put: 3.
 				self assert: r ksBytes equals: #[ 29 92 ] ]
+]
+
+{ #category : 'tests' }
+KSWriteTest >> testMalformedText [
+
+	self withLazyKoreanFieldDo: [ :r |
+			r ksReadFrom: (KSStream on: #[ 164 64 0 164 212 ]).
+			self assert: (r at: 'title') equals: '一'.
+			self should: [ r at: 'tail' ] raise: KSEncodingError withExceptionDo: [ :error | self assert: error path equals: 'tail' ].
+			self assert: r preservesFileOnErrorAt: 'tail' ].
+	self
+		using: 'meta: {id: broken}
+seq:
+ - {id: title, type: strz, encoding: Big5}'
+		do: [ :r |
+				self
+					should: [ r ksReadFrom: (KSStream on: #[ 65 164 0 ]) ]
+					raise: KSEncodingError
+					withExceptionDo: [ :error | self assert: error path equals: 'title' ] ]
 ]
 
 { #category : 'tests' }
@@ -2029,6 +2103,19 @@ seq:
 ]
 
 { #category : 'tests' }
+KSWriteTest >> testUnencodableText [
+
+	self withLazyKoreanFieldDo: [ :r |
+			r ksReadFrom: (KSStream on: #[ 164 64 0 176 161 ]).
+			r at: 'title' put: '€'.
+			self assert: r preservesFileOnErrorAt: 'title'.
+			r
+				at: 'title' put: '一';
+				at: 'tail' put: '😀'.
+			self assert: r preservesFileOnErrorAt: 'tail' ]
+]
+
+{ #category : 'tests' }
 KSWriteTest >> testUnknownNestedKey [
 
 	self
@@ -2124,4 +2211,16 @@ KSWriteTest >> values [
 	^ Dictionary newFrom: {
 			  ('n' -> 1).
 			  ('items' -> { (Dictionary newFrom: { ('x' -> 2) }) }) }
+]
+
+{ #category : 'tests' }
+KSWriteTest >> withLazyKoreanFieldDo: block [
+
+	self
+		using: 'meta: {id: labels}
+seq:
+ - {id: title, type: strz, encoding: Big5}
+instances:
+ tail: {pos: 3, type: str, encoding: EUC-KR, size: 2}'
+		do: block
 ]
