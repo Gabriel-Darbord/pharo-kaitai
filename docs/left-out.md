@@ -6,11 +6,6 @@
   and selected types. It cannot infer a missing inverse or an opaque layout.
   It does not compute checksums for the caller.
 - **Reading a part of a large file.** The whole file is read into memory first.
-- **Two encodings.** Texts in Big5 and EUC-KR give a `KSUnknownEncodingError`
-  when they are read. The rest of the file can still be read, if the text is in
-  an instance. The other encodings of the style guide are there: ASCII, UTF-8,
-  UTF-16, UTF-32, the parts of ISO 8859, the Windows code pages 1250 to 1258,
-  IBM437, IBM866 and Shift_JIS.
 - **Places in generated classes.** Only the interpreter knows where a field
   lies in the file.
 

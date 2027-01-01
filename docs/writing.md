@@ -27,7 +27,7 @@ For a repetition that ends at a condition or the end of
 the stream, supply the collection. A value instance is computed. A parse
 instance is a separate field and can refer to an earlier stream. Opaque types
 need a layout and custom processors need an inverse. Text needs one of the
-encodings that the reader supports.
+[encodings that the reader supports](encodings.md).
 
 ## Change a field
 

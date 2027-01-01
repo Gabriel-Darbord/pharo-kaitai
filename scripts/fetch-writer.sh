@@ -54,3 +54,6 @@ java -XX:ActiveProcessorCount=2 -cp '../writer/lib/*:../writer/classes' io.kaita
   -t python --read-write --python-package testwrite -I ../formats -I formats/ks_path \
   -d ../writer/generated/testwrite "${formats[@]}" >../writer/compiler.log 2>&1 || { cat ../writer/compiler.log; exit 1; }
 python3 -I "$scripts/writer_cases.py"
+
+cd "$scripts/.."
+python3 -I scripts/encoding_cases.py

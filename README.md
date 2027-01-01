@@ -77,7 +77,6 @@ the group `Runtime` instead.
 
 - It does not infer lengths or offsets when you change a field.
 - It reads the whole file into memory.
-- It does not decode texts in Big5 and EUC-KR.
 
 [What is left out](docs/left-out.md) has the details, and the differences to
 the official compiler.
